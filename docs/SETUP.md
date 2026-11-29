@@ -39,7 +39,34 @@ The last command explicitly downloads a model. Tiny is roughly 75 MB, base rough
 
 Install an appropriate FFmpeg build from https://ffmpeg.org/download.html and review its license/configuration. In Settings enter the absolute paths of your Python executable and `ffmpeg.exe`. Save, check tools, and enable video processing. Shell commands are not accepted in these fields; supply one executable path only.
 
-Videos are limited to 250 MB and 10 minutes. Frames are sampled every 15 seconds, at most 40 frames. Fast-changing overlays may be missed. Silent videos still need readable on-screen text or supplemental captions.
+Transcription is optional. Without it, Nibble still uses a video's own captions file (TikTok and YouTube often provide one) and its on-screen text.
+
+Videos are limited to 250 MB and 10 minutes. With FFmpeg on PATH (or its path in Settings), on-screen text is read from frames sampled about every second in short videos (every 1–2 s up to 2 minutes, sparser for longer videos, at most 60 moments). Each frame is read twice: once tuned for outlined white captions and once for dark text on a light box. Repeated readings of the same caption are merged. Overlays shown for well under a second can still be missed.
+
+## TikTok, Instagram Reels and YouTube Shorts links
+
+Paste the link to an individual video in **New recipe**. Nibble uses the free, open-source [yt-dlp](https://github.com/yt-dlp/yt-dlp) to save the public video on this device, then builds one review draft from:
+
+1. **The caption** (description), parsed like pasted text. Emoji bullets, hashtags and keycap step numbers are cleaned first.
+2. **A recipe page linked in the caption**, when the caption itself has no ingredient list. Shops, link hubs and social profiles are skipped. If that page has the full recipe, the video is not processed further.
+3. **On-screen text** read from video frames (needs FFmpeg).
+4. **What is said**: the platform's own captions file when available, otherwise local Whisper transcription when enabled.
+
+Ingredients come from the most reliable single source (caption, then on-screen text, then speech) rather than being mixed. Missing steps are filled from the next source. Foods mentioned in the video but missing from the list are flagged in the review notes. Anything taken from speech is marked as a suggestion and shows what was heard and when. The platform thumbnail (or a frame) becomes the cover. The downloaded video is kept with your other original media unless you remove originals in Settings.
+
+Install the tools once in PowerShell, then restart Nibble and choose **Check tools** in Settings:
+
+```powershell
+winget install yt-dlp.yt-dlp      # downloader (official build includes browser impersonation)
+winget install DenoLand.Deno      # JavaScript runtime yt-dlp needs for YouTube
+winget install Gyan.FFmpeg        # on-screen text and sharper video downloads
+```
+
+If a site stops working, update yt-dlp first: `winget upgrade yt-dlp.yt-dlp` (or `yt-dlp -U`).
+
+**Instagram sign-in.** Instagram usually shows reels only to signed-in viewers. In Settings → Recipe videos from links, choose the browser where you are signed in. yt-dlp then reads that browser's sign-in on this computer for each download and sends it only to the video's own site; Nibble never stores it. Firefox is the most reliable on Windows because Chrome and Edge encrypt and lock their sign-in data. Leave it on "No browser" for public TikTok and YouTube videos.
+
+yt-dlp runs with a fixed argument list: user configuration files and plugins are ignored, there is no shell and no post-download command, only one item is fetched, and size and duration limits apply. Only individual-video links are accepted (for example `tiktok.com/@user/video/…`, `vm.tiktok.com/…`, `instagram.com/reel/…`, `youtube.com/shorts/…`, `youtu.be/…`); tracking parameters are removed. Private videos you cannot view are not unlocked. Import videos for your own cooking notes and keep the creator credit.
 
 ## Nutrition: USDA FoodData Central
 

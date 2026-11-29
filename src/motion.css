@@ -1,0 +1,23 @@
+/* Shared interaction language: short transitions, no animation on document scrolling. */
+:root{--motion-fast:140ms;--motion-normal:220ms;--motion-ease:cubic-bezier(.2,.7,.2,1)}
+button,a,input,select,textarea{transition:background-color var(--motion-fast),border-color var(--motion-fast),box-shadow var(--motion-fast),color var(--motion-fast),opacity var(--motion-fast)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{cursor:not-allowed}
+:focus-visible{outline:2px solid var(--forest,#2d543c);outline-offset:3px}
+.modal[open]{animation:nibble-dialog var(--motion-normal) var(--motion-ease)}
+.modal::backdrop{animation:nibble-fade var(--motion-normal) ease}
+.toast:popover-open{animation:nibble-toast var(--motion-normal) var(--motion-ease)}
+.page-content{animation:nibble-enter var(--motion-normal) var(--motion-ease)}
+.recipe-card,.collection-card,.panel{transition:box-shadow var(--motion-normal),border-color var(--motion-fast),transform var(--motion-normal)}
+.recipe-card:hover,.collection-card:hover{box-shadow:0 8px 24px #263e2910}
+.recipe-card .cover,.collection-card .cover{transition:filter var(--motion-normal)}
+.recipe-card:hover .cover,.collection-card:hover .cover{filter:brightness(1.025)}
+.recipe-grid,.pantry-grid{align-items:stretch}
+.recipe-card,.stock-card{content-visibility:auto;contain-intrinsic-size:auto 380px}
+input[type=checkbox]{accent-color:#42633a}
+.cooking-step{animation:nibble-enter var(--motion-normal) ease}
+@keyframes nibble-fade{from{opacity:0}to{opacity:1}}
+@keyframes nibble-enter{from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
+@keyframes nibble-dialog{from{opacity:0;translate:0 10px;scale:.985}to{opacity:1;translate:0 0;scale:1}}
+@keyframes nibble-toast{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}button:active:not(:disabled),.stock-card:hover{transform:none!important}}

@@ -27,6 +27,7 @@ export class MediaStore {
     signal?.throwIfAborted();
     return this.savePng(png, name, profileId);
   }
+  saveReceiptPng(png: Buffer, name: string, profileId: string): Asset { this.store.assertProfile(profileId); return this.savePng(png, name, profileId); }
   private savePng(png: Buffer, name: string, profileId: string): Asset {
     const asset: Asset = { id: randomUUID(), name: name.slice(0, 300), mime: 'image/png', size: png.length };
     writeFileSync(this.file(asset.id), png);

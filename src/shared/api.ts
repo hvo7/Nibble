@@ -2,7 +2,11 @@ import type { Asset, Capabilities, Collection, FoodMatch, ImportRequest, Profile
 
 /** The entire renderer privilege boundary. No generic filesystem, shell, or arbitrary IPC access. */
 export interface NibbleApi {
+  receiptCamera(enabled: boolean): Promise<void>;
   snapshot(): Promise<Snapshot>;
+  pantryChange(profileId: string, revision: number, command: import('./pantry').PantryCommand): Promise<import('./pantry').Pantry>;
+  readReceipt(profileId: string, name: string, bytes: ArrayBuffer): Promise<string>;
+  retryReceipt(profileId: string, id: string): Promise<void>;
   saveProfile(profile: Profile): Promise<void>;
   saveRecipe(recipe: Recipe): Promise<Recipe>;
   saveCollection(collection: Collection): Promise<void>;

@@ -29,7 +29,8 @@
     "icons": "node scripts/generate-icons.mjs",
     "test:ui:offline": "node --test scripts/ui-workflows.test.mjs",
     "test:import:single": "node --test scripts/single-import.test.mjs",
-    "verify:parity": "node scripts/verify-channel-parity.mjs"
+    "verify:parity": "node scripts/verify-channel-parity.mjs",
+    "test:pantry:ocr": "node --test scripts/pantry-ocr.test.mjs"
   },
   "dependencies": {
     "ipaddr.js": "1.9.1",

@@ -3,6 +3,7 @@ import type { Asset, Settings } from '../shared/model';
 import { Field, Icon, Modal, mediaUrl } from './ui';
 import { BrowserImport } from './BrowserImport';
 import type { BrowserCapture } from '../shared/browser-capture';
+import { socialVideoLink } from '../shared/social-video';
 
 export function ImportDialog({ profileId, settings, initialFiles = [], onClose, onStarted, onError }: { profileId: string; settings: Settings; initialFiles?: File[]; onClose: () => void; onStarted: (id: string) => void; onError: (error: unknown) => void }) {
   const [url, setUrl] = useState(''); const [text, setText] = useState('');
@@ -13,6 +14,7 @@ export function ImportDialog({ profileId, settings, initialFiles = [], onClose, 
   const [preparing, setPreparing] = useState(false); const [readingCapture, setReadingCapture] = useState(false);
   const prepareLock = useRef(false); const submitLock = useRef(false); const assetsRef = useRef(assets); assetsRef.current = assets;
   const blocked = busy || preparing || readingCapture;
+  const social = !browserCapture && url.trim() ? socialVideoLink(url) : null;
   const append = (added: Asset[]) => { assetsRef.current = [...assetsRef.current, ...added]; setAssets(assetsRef.current); };
   const addFiles = async (files: File[]) => {
     if (!files.length || prepareLock.current || submitLock.current || readingCapture) return;
@@ -58,7 +60,7 @@ export function ImportDialog({ profileId, settings, initialFiles = [], onClose, 
     <p className="muted">A link, a few screenshots, a caption. Bring them together in one recipe.</p>
     <BrowserImport capture={browserCapture} onChange={setBrowserCapture} onError={onError} busy={busy || preparing} onReadingChange={setReadingCapture}/>
     <div className="import-options">
-      <section><div className="section-label"><Icon name="link"/>Paste a link</div><Field label="Recipe or social link"><input disabled={!!browserCapture} autoFocus type="url" placeholder="Paste a TikTok, Instagram, or recipe link..." value={browserCapture?.url ?? url} onChange={e => setUrl(e.target.value)}/></Field><small>{browserCapture ? 'The saved page supplies the source link. It will be parsed without a new website request.' : 'If a site rejects the link, use Import from browser above, or add text and screenshots.'}</small>{!browserCapture && url.trim() && <button type="button" className="text-button small-copy" onClick={() => window.nibble.openLink(url.trim()).catch(onError)}>Open website in browser</button>}</section>
+      <section><div className="section-label"><Icon name="link"/>Paste a link</div><Field label="Recipe or social link"><input disabled={!!browserCapture} autoFocus type="url" placeholder="Paste a TikTok, Instagram Reel, YouTube Short, or recipe link..." value={browserCapture?.url ?? url} onChange={e => setUrl(e.target.value)}/></Field><small>{browserCapture ? 'The saved page supplies the source link. It will be parsed without a new website request.' : social ? `${social.platform} video: Nibble downloads it with yt-dlp, then reads the caption, what is said, and on-screen text. Usually a minute or two.` : 'If a site rejects the link, use Import from browser above, or add text and screenshots.'}</small>{!browserCapture && url.trim() && <button type="button" className="text-button small-copy" onClick={() => window.nibble.openLink(url.trim()).catch(onError)}>Open website in browser</button>}</section>
       <section onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void addFiles(Array.from(e.dataTransfer.files)); }} className="upload-zone"><Icon name="upload" size={27}/><strong>Screenshots & videos</strong><p>Drop images here or paste with Ctrl+V.</p><button className="secondary" disabled={blocked} onClick={chooseFiles}>Choose files</button><small>JPG, PNG, WebP · MP4, MOV, WebM</small></section>
       <section><div className="section-label"><Icon name="text"/>Paste recipe text</div><Field label="Caption, ingredients, or instructions"><textarea rows={5} value={text} onChange={e => setText(e.target.value)} placeholder={'Grandma’s favorite soup\nIngredients\n200 g carrots\nInstructions\n1. Chop the carrots...'}/></Field></section>
     </div>

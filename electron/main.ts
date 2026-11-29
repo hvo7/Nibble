@@ -5,6 +5,9 @@ import { readFileSync, writeFileSync, statSync, existsSync, unlinkSync } from 'n
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { importSchema, recipeSchema, settingsSchema, type Recipe } from '../src/shared/model';
+import { ReceiptService } from './receipts';
+import { ReceiptCameraPermission } from './camera-permission';
+import { pantryCommandSchema } from '../src/shared/pantry';
 import { Store } from './database';
 import { MediaStore } from './media';
 import { ImportService, runTool } from './processing';
@@ -22,6 +25,7 @@ if (process.env.NIBBLE_CHANNEL === 'staging' && (!process.env.NIBBLE_DATA_DIR ||
 let store: Store;
 let media: MediaStore;
 let imports: ImportService;
+let receipts: ReceiptService;
 let window: BrowserWindow;
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -30,6 +34,7 @@ else {
     store = new Store(app.getPath('userData')); await store.open(); media = new MediaStore(store);
     const changed = () => { for (const view of BrowserWindow.getAllWindows()) view.webContents.send('changed'); };
     imports = new ImportService(store, media, changed);
+    receipts = new ReceiptService(store, media, changed);
     const nutrition = new NutritionService(store);
     protocol.handle('nibble', async request => {
       const url = new URL(request.url);
@@ -47,13 +52,14 @@ else {
       if (!file.startsWith(root + path.sep)) return new Response('', { status: 403 });
       return net.fetch(pathToFileURL(file).href);
     });
-    session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-    session.defaultSession.setPermissionCheckHandler(() => false);
+    const cameraPermission = new ReceiptCameraPermission(dev);
+    session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => callback(cameraPermission.allows(permission, contents === window?.webContents, details.isMainFrame, details.requestingUrl, 'mediaTypes' in details ? details.mediaTypes ?? [] : [])));
+    session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) => cameraPermission.allows(permission, contents === window?.webContents, details.isMainFrame, details.requestingUrl ?? '', [details.mediaType ?? 'unknown']));
     window = new BrowserWindow({ title: 'Nibble', width: 1320, height: 900, minWidth: 900, minHeight: 650, show: !smoke, backgroundColor: '#FFF8EE', icon: path.join(app.getAppPath(), 'assets', 'icon.ico'), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
     window.webContents.on('will-prevent-unload', event => {
-      const choice = dialog.showMessageBoxSync(window, { type: 'question', buttons: ['Keep editing', 'Close without saving'], defaultId: 0, cancelId: 0, title: 'Unsaved recipe changes', message: 'Save your recipe before closing if you want to keep these changes.' });
+      const choice = dialog.showMessageBoxSync(window, { type: 'question', buttons: ['Keep editing', 'Close without saving'], defaultId: 0, cancelId: 0, title: 'Unsaved changes', message: 'Save your changes before closing to keep them.' });
       if (choice === 1) event.preventDefault();
     });
 
@@ -68,6 +74,8 @@ else {
         throw error;
       }
     });
+    handle('receipt:camera', value => cameraPermission.arm(z.boolean().parse(value)));
+    window.webContents.on('render-process-gone', () => cameraPermission.arm(false));
     handle('snapshot', () => store.snapshot());
     handle('profile:save', value => { store.saveProfile(profileSchema.parse(value)); changed(); });
     handle('recipe:save', value => { const recipe = store.saveRecipe(recipeSchema.parse(value)); changed(); return recipe; });
@@ -94,7 +102,15 @@ else {
         return media.addImage(readFileSync(file), path.basename(file), profileId);
       });
     });
-    handle('import:start', value => imports.start(importSchema.parse(value)));
+    handle('pantry:change', value => {
+      const input=z.object({profileId:idSchema,revision:z.number().int().nonnegative(),command:pantryCommandSchema}).parse(value);
+      const result=store.changePantry(input.profileId,input.revision,input.command);
+      if(input.command.type==='cancelReceipt')receipts.cancel(input.command.id);
+      changed();return result;
+    });
+    handle('receipt:read', value => {const input=z.object({profileId:idSchema,name:z.string().max(300),bytes:z.instanceof(ArrayBuffer)}).parse(value);return receipts.start(input.profileId,input.name,Buffer.from(input.bytes));});
+    handle('receipt:retry', value => {const input=z.object({profileId:idSchema,id:idSchema}).parse(value);receipts.retry(input.profileId,input.id);});
+    handle('import:start', value => {if(receipts.busy)throw new Error('Finish or cancel the receipt import first.');return imports.start(importSchema.parse(value));});
     handle('browser:companion', async () => {
       const folder = path.join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'browser-companion');
       if (!existsSync(path.join(folder, 'manifest.json'))) throw new Error('The browser companion is missing. Rebuild staging or reinstall Nibble.');
@@ -106,8 +122,9 @@ else {
     handle('food:get', value => nutrition.food(z.number().int().positive().parse(value)));
     handle('capabilities', async () => {
       const settings = store.settings();
-      const [models, ffmpeg, whisper] = await Promise.allSettled([localModels(), runTool(settings.ffmpegPath, ['-version'], undefined, 5000), runTool(settings.pythonPath, ['-c', 'import faster_whisper; print("ready")'], undefined, 10000)]);
-      return { ramGB: Math.round(os.totalmem() / 1024 ** 3), models: models.status === 'fulfilled' ? models.value : [], ollama: models.status === 'fulfilled', ffmpeg: ffmpeg.status === 'fulfilled', whisper: whisper.status === 'fulfilled' };
+      const [models, ffmpeg, whisper, ytDlp, deno] = await Promise.allSettled([localModels(), runTool(settings.ffmpegPath, ['-version'], undefined, 5000), runTool(settings.pythonPath, ['-c', 'import faster_whisper; print("ready")'], undefined, 10000), runTool(settings.ytDlpPath || 'yt-dlp', ['--ignore-config', '--version'], undefined, 15000), runTool('deno', ['--version'], undefined, 5000)]);
+      return { ramGB: Math.round(os.totalmem() / 1024 ** 3), models: models.status === 'fulfilled' ? models.value : [], ollama: models.status === 'fulfilled', ffmpeg: ffmpeg.status === 'fulfilled', whisper: whisper.status === 'fulfilled',
+        ytDlp: ytDlp.status === 'fulfilled' ? ytDlp.value.trim().split('\n')[0].slice(0, 40) : null, deno: deno.status === 'fulfilled' };
     });
     handle('recipe:export', async value => {
       const recipe = recipeSchema.parse(value);
@@ -131,7 +148,7 @@ else {
       const profileId = idSchema.parse(value);
       const snapshot = store.snapshot();
       if (snapshot.jobs.some(j => j.status === 'running')) throw new Error('Finish or cancel the current import before removing media.');
-      const covers = new Set([...snapshot.recipes.map(r => r.coverId), ...snapshot.collections.map(c => c.coverId)]);
+      const covers = new Set([...snapshot.recipes.map(r => r.coverId), ...snapshot.collections.map(c => c.coverId), ...(snapshot.pantries ?? []).flatMap(p=>p.receipts.map(r=>r.assetId))]);
       const ids = store.assetList().filter(a => a.profileId === profileId && !covers.has(a.asset.id)).map(a => a.asset.id);
       store.detachOriginalMedia(profileId, ids);
       ids.forEach(id => { if (existsSync(media.file(id))) unlinkSync(media.file(id)); }); changed(); return ids.length;
@@ -156,5 +173,5 @@ else {
     }
   }).catch(error => { console.error('Nibble startup failed:', error.message); if (!smoke) dialog.showErrorBox('Nibble could not start', error.message); app.exit(1); });
 }
-app.on('before-quit', () => imports?.cancelAll());
+app.on('before-quit', () => { imports?.cancelAll(); receipts?.cancelAll(); });
 app.on('window-all-closed', () => app.quit());

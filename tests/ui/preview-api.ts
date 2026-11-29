@@ -1,3 +1,6 @@
+import { applyPantryCommand, emptyPantry, type Receipt } from '../../src/shared/pantry';
+import { parseReceipt } from '../../src/shared/receipt-parser';
+import { readPreviewReceipt } from './preview-ocr';
 import type { NibbleApi } from '../../src/shared/api';
 import { defaultSettings, importSchema, recipeSchema, settingsSchema, uid, type Asset, type Evidence, type ImportJob, type Recipe, type Snapshot } from '../../src/shared/model';
 import { assertSourceReview, parseRecipeSources } from '../../src/shared/text-parser';
@@ -104,7 +107,45 @@ export function createPreviewApi(fixtures: Record<string, Recipe>) {
       job.error = controller.signal.aborted ? 'Recovered text and images are available for review.' : error instanceof Error ? error.message : 'Import failed.';
     } finally { await reader?.close(); running.delete(job.id); changed(); }
   }
+  const receiptRuns=new Map<string,AbortController>();
+  let receiptAccepting=false;
+  const pantry=(owner:string)=>{requireProfile(owner);state.pantries??=[];let p=state.pantries.find(p=>p.profileId===owner);if(!p){p=emptyPantry(owner);state.pantries.push(p);}return p;};
+  const runReceipt=(owner:string,id:string)=>{
+    const controller=new AbortController();receiptRuns.set(id,controller);
+    const r=pantry(owner).receipts.find(r=>r.id===id)!;r.status='reading';r.error='';pantry(owner).revision++;changed();
+    void(async()=>{try{
+      const result=await readPreviewReceipt(requireAsset(r.assetId,owner).dataUrl,controller.signal);
+      const current=pantry(owner).receipts.find(r=>r.id===id)!;
+      if(current.status==='reading')Object.assign(current,result,parseReceipt(result.text),{status:'review'});
+    }catch(e){const current=pantry(owner).receipts.find(r=>r.id===id)!;if(current.status==='reading'){current.status=controller.signal.aborted?'canceled':'failed';current.error=e instanceof Error?e.message:'Could not read the receipt.';}}
+    finally{receiptRuns.delete(id);pantry(owner).revision++;changed();}})();
+  };
   const api: NibbleApi = {
+    async receiptCamera() { /* Browser asks for camera permission on getUserMedia. */ },
+    async pantryChange(owner,revision,command){
+      const current=pantry(owner);
+      if(command.type==='cook'&&current.cooked.some(c=>c.id===command.id))return copy(current);
+      if(command.type==='receiptEdit'&&command.confirm&&current.receipts.some(r=>r.id===command.receipt.id&&r.status==='added'))return copy(current);
+      if(current.revision!==revision)throw new Error('Pantry changed. Your edits are retained; review and try again.');
+      const next=applyPantryCommand(current,command,state.recipes);state.pantries![state.pantries!.indexOf(current)]=next;
+      if(command.type==='cancelReceipt')receiptRuns.get(command.id)?.abort();
+      changed();return copy(next);
+    },
+    async readReceipt(owner,name,bytes){
+      requireProfile(owner);
+      if(receiptAccepting||receiptRuns.size||running.size)throw new Error('Finish or cancel the current import first.');
+      if(bytes.byteLength>12*1024*1024)throw new Error('Choose a receipt under 12 MB.');
+      receiptAccepting=true;
+      try{
+        const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(n=>n.toString(16).padStart(2,'0')).join('');
+        const previous=pantry(owner).receipts.find(r=>r.hash===hash);if(previous)return previous.id;
+        const asset=await api.addImage(owner,name,bytes),id=uid();
+        const receipt:Receipt={id,assetId:asset.id,hash,status:'reading',shop:'',date:null,dateOptions:[],rows:[],text:'',confidence:null,error:'',createdAt:new Date().toISOString(),addedAt:null};
+        pantry(owner).receipts.push(receipt);runReceipt(owner,id);return id;
+      }finally{receiptAccepting=false;}
+    },
+    async retryReceipt(owner,id){if(receiptAccepting||receiptRuns.size||running.size)throw new Error('Finish or cancel the current import first.');const r=pantry(owner).receipts.find(r=>r.id===id);if(!r||!['failed','canceled'].includes(r.status))throw new Error('Only failed or canceled receipts can be retried.');runReceipt(owner,id);},
+
     async snapshot() { return copy(state); },
     onChange(callback) { listeners.add(callback); return () => { listeners.delete(callback); }; },
     async saveProfile(profile) {
@@ -160,7 +201,7 @@ export function createPreviewApi(fixtures: Record<string, Recipe>) {
     async asset(id) { const { profileId: _owner, dataUrl: _url, ...asset } = requireAsset(id); return asset; },
     async startImport(input) {
       const request = importSchema.parse(input); requireProfile(request.profileId);
-      if (running.size) throw new Error('Finish or cancel the current import first.');
+      if (running.size || receiptRuns.size || receiptAccepting) throw new Error('Finish or cancel the current import first.');
       if (request.browserCapture) request.url = request.browserCapture.url;
       if (!request.text.trim() && !request.assetIds.length && !request.browserCapture) desktopOnly('Fetching recipe and social links');
       request.assetIds.forEach(id => requireAsset(id, request.profileId));
@@ -181,7 +222,7 @@ export function createPreviewApi(fixtures: Record<string, Recipe>) {
     async restore() { return desktopOnly('Desktop backup restore'); },
     async removeMedia(owner) {
       requireProfile(owner); let removed = 0;
-      const covers = new Set([...state.recipes.map(r => r.coverId), ...state.collections.map(c => c.coverId)]);
+      const covers = new Set([...state.recipes.map(r => r.coverId), ...state.collections.map(c => c.coverId), ...(state.pantries??[]).flatMap(p=>p.receipts.map(r=>r.assetId))]);
       for (const [id, asset] of assets) if (asset.profileId === owner && !covers.has(id)) { assets.delete(id); removed++; }
       changed(); return removed;
     },
