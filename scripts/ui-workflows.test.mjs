@@ -22,6 +22,8 @@ await mkdir('.nibble-test',{recursive:true});
 const dir=await mkdtemp(path.resolve('.nibble-test/ui-workflows-'));
 const bundle=path.join(dir,'ui.cjs');
 await build({stdin:{contents:[
+"export {newStock, emptyPantry} from './src/shared/pantry';",
+"export {parseReceipt} from './src/shared/receipt-parser';",
 "export {App} from './src/App';",
 "export {RecipeEditor} from './src/components/RecipeEditor';",
 "export {ImportDialog} from './src/components/ImportDialog';",
@@ -31,7 +33,7 @@ await build({stdin:{contents:[
 "export {extractWebsite} from './electron/website';",
 "export {conflictHtml} from './tests/fixtures/website';"
 ].join('\n'),loader:'tsx',resolveDir:process.cwd()},outfile:bundle,bundle:true,platform:'node',format:'cjs',packages:'external',jsx:'automatic',loader:{'.css':'empty'},logLevel:'silent'});
-const {App,RecipeEditor,ImportDialog,Store,blankRecipe,uid,emptyMacros,defaultSettings,parseIngredient,extractWebsite,conflictHtml}=createRequire(import.meta.url)(bundle);
+const {newStock,emptyPantry,parseReceipt,App,RecipeEditor,ImportDialog,Store,blankRecipe,uid,emptyMacros,defaultSettings,parseIngredient,extractWebsite,conflictHtml}=createRequire(import.meta.url)(bundle);
 const now=()=>new Date().toISOString();
 const settle=async()=>{await act(async()=>{await new Promise(resolve=>setImmediate(resolve));});};
 function button(name,within=document){const el=[...within.querySelectorAll('button')].find(x=>name instanceof RegExp?name.test(x.textContent):x.textContent.trim()===name);assert.ok(el,'Missing button: '+name);return el;}
@@ -48,6 +50,8 @@ async function fixture(t){
   for(const method of ['saveRecipe','saveProfile','saveCollection','deleteCollection','saveGroup','saveTag','deleteTag'])
     api[method]=async(...args)=>{calls.push([method,...args]);const result=store[method](...args);emit();return result;};
   Object.assign(api,{
+    pantryChange:async (...args)=>{const result=store.changePantry(...args);emit();return result;},
+    readReceipt:async()=>{throw Error('No receipt upload fixture');},retryReceipt:async()=>{},
     saveSettings:async settings=>{store.setSetting('app',JSON.stringify(settings));emit();},
     capabilities:async()=>{calls.push(['capabilities']);return{ramGB:8,models:[],ollama:false,ffmpeg:false,whisper:false};},
     setUsdaKey:async()=>{},selectMedia:async()=>[],addImage:async(id,name)=>({id:uid(),name,mime:'image/png',size:12}),
@@ -146,7 +150,7 @@ test('cancel Add sources keeps revision and unrelated imports remain separate',a
 test('manual ingredients, instructions, scale, notes and Cook controls',async t=>{
   const f=await fixture(t);await f.mount();await click('Write a recipe');await change(aria('Recipe title'),'Manual soup');await click('Add ingredient');await change(aria('Ingredient 1'),'200 g carrots');await click(/Add (step|instruction)/);await change(aria('Step 1'),'Cook the carrots.');
   await click(/Scale recipe/);await click('Notes');await change(field('Your kitchen notes'),'Family favorite');await click('Save recipe');const r=f.store.snapshot().recipes[0];assert.equal(r.ingredients[0].amount,400);assert.equal(r.steps[0].text,'Cook the carrots.');assert.equal(r.notes,'Family favorite');
-  await click('Cook');assert.ok(document.querySelector('dialog'));assert.match(document.querySelector('dialog').textContent,/Cook the carrots/);await click(document.querySelector('dialog [aria-label="Close dialog"]'));
+  await click('Cook');assert.match(document.querySelector('dialog').textContent,/Before you cook/);await click('Start cooking');assert.ok(document.querySelector('dialog'));assert.match(document.querySelector('dialog').textContent,/Cook the carrots/);await click(document.querySelector('dialog [aria-label="Close dialog"]'));
 });
 test('blank USDA portion leaves confirmed grams intact',async t=>{
   const f=await fixture(t),i=parseIngredient('100 g carrots');i.grams=100;i.food={fdcId:123,description:'Carrots',dataType:'Foundation',per100g:emptyMacros(),retrievedAt:now(),basis:'per100g',portions:[{description:'one large carrot',grams:75}]};
@@ -203,13 +207,13 @@ test('export, print, backup and restore surface failures and respect cancellatio
   f.api.restore=async()=>true;await click('Restore backup');assert.match(document.body.textContent,/Backup restored/);
 });
 test('cooking steps, checklists and timer controls operate independently of saved recipe',async t=>{
-  const f=await fixture(t),r=f.recipe('Cook me',{ingredients:[parseIngredient('1 carrot')],steps:[{id:uid(),text:'Simmer for 5 minutes.',group:'',provenance:'user'},{id:uid(),text:'Serve.',group:'',provenance:'user'}]});await editorMount(f,r);await click('Cook');assert.ok(button('Previous').disabled);
+  const f=await fixture(t),r=f.recipe('Cook me',{ingredients:[parseIngredient('1 carrot')],steps:[{id:uid(),text:'Simmer for 5 minutes.',group:'',provenance:'user'},{id:uid(),text:'Serve.',group:'',provenance:'user'}]});await editorMount(f,r);await click('Cook');assert.match(document.querySelector('dialog').textContent,/Before you cook/);await click('Start cooking');assert.ok(button('Previous').disabled);
   await click(document.querySelector('.cooking-ingredient input'));assert.ok(document.querySelector('.cooking-ingredient.done'));
   // Advance between clock reads so two separate timestamps would display 5:01.
   let tick=Date.now();const clock=t.mock.method(Date,'now',()=>tick++);
   try {await click('Start 5 minute timer');} finally {clock.mock.restore();}
   assert.equal(document.querySelector('.timer').textContent,'5:00');
-  await click('Next step');assert.equal(document.querySelector('.cooking-step').textContent,'Serve.');await click('Previous');assert.match(document.querySelector('.cooking-step').textContent,/Simmer/);await click('Next step');await click('Enjoy your meal');assert.equal(document.querySelector('dialog'),null);assert.equal(f.store.snapshot().recipes.length,0);
+  await click('Next step');assert.equal(document.querySelector('.cooking-step').textContent,'Serve.');await click('Previous');assert.match(document.querySelector('.cooking-step').textContent,/Simmer/);await click('Next step');await click('Finish cooking');await click('Finish without changing pantry');assert.equal(document.querySelector('dialog'),null);assert.equal(f.store.snapshot().recipes.length,0);
 });
 test('partial image-read failures keep successful attachments and report the failed file',async t=>{
   const f=await fixture(t),errors=[];const files=[{name:'good.png',type:'image/png',size:20,arrayBuffer:async()=>new ArrayBuffer(20)},{name:'bad.png',type:'image/png',size:20,arrayBuffer:async()=>{throw Error('Could not read bad.png');}}];
@@ -342,4 +346,59 @@ test('cover file picker shares the paste decoder and text paste outside the dial
   Object.defineProperty(input,'files',{value:[{name:'food.webp',type:'image/webp',size:128,arrayBuffer:async()=>new ArrayBuffer(4)}],configurable:true});
   await act(async()=>input.dispatchEvent(new Event('change',{bubbles:true})));await settle();await click('Use this photo');
   assert.equal(calls,1);assert.equal(document.querySelector('.recipe-heading img').getAttribute('src'),'nibble://media/'+photo.id);
+});
+
+test('Pantry add, save failure/retry, dirty navigation, persistence and stock history',async t=>{
+ const f=await fixture(t);await f.mount();await click('Pantry');await click('Add ingredient');await change(field('Ingredient'),'Carrots');await change(field('Quantity'),'4');
+ const actual=f.api.pantryChange;f.api.pantryChange=async()=>{throw Error('Disk is full');};
+ await click('Save ingredient');assert.match(document.body.textContent,/Disk is full/);assert.equal(field('Ingredient').value,'Carrots');assert.equal(f.store.pantry(f.profile.id).items.length,0);
+ f.api.pantryChange=actual;await click('Save ingredient');assert.equal(f.store.pantry(f.profile.id).items[0].amount,4);assert.equal(document.querySelector('dialog'),null);assert.match(document.body.textContent,/4 item/);
+ await click('Manage Carrots');await change(field('Stock status'),'used');await click('Save ingredient');assert.equal(f.store.pantry(f.profile.id).items[0].status,'used');await change(aria('Pantry status'),'used');await click('Manage Carrots');await change(field('Stock status'),'available');await click('Save ingredient');
+ await f.reopen();assert.equal(f.store.pantry(f.profile.id).items[0].status,'available');
+ await change(aria('Pantry status'),'available');await click('Manage Carrots');await change(field('Ingredient'),'Unsaved carrots');await click(/^All Recipes/);assert.match(document.body.textContent,/Keep your changes/);await click('Keep editing');assert.equal(field('Ingredient').value,'Unsaved carrots');
+ await click(document.querySelector('dialog [aria-label="Close dialog"]'));assert.match(document.body.textContent,/Discard your unsaved changes/);await click('Discard changes');assert.equal(f.store.pantry(f.profile.id).items[0].name,'Carrots');
+});
+test('Cook recipe on a card compares, shops and deducts stock exactly once on completion',async t=>{
+ const f=await fixture(t);const r=f.store.saveRecipe(f.recipe('Carrot dinner',{ingredients:[parseIngredient('2 carrots'),parseIngredient('1 onion')],steps:[{id:uid(),text:'Simmer for 5 minutes.',group:'',provenance:'user'}]}));
+ f.store.changePantry(f.profile.id,0,{type:'save',item:{...newStock('Carrots'),amount:3}});
+ await f.mount();await click('Cook recipe');assert.match(document.querySelector('dialog').textContent,/Have enough/);assert.match(document.querySelector('dialog').textContent,/Buy 1 item/);
+ await click('Add missing items to shopping');assert.equal(f.store.pantry(f.profile.id).shopping.length,1);assert.equal(f.store.pantry(f.profile.id).items[0].amount,3);
+ await click('Start cooking');assert.equal(f.store.pantry(f.profile.id).items[0].amount,3);await click('Finish cooking');assert.equal(f.store.pantry(f.profile.id).items[0].amount,3);await click('Finish & update pantry');assert.equal(f.store.pantry(f.profile.id).items[0].amount,1);assert.equal(document.querySelector('dialog'),null);assert.equal(f.store.pantry(f.profile.id).cooked[0].recipeId,r.id);
+ await click('Pantry');await click('Shopping list');assert.match(document.body.textContent,/onion/);await click(document.querySelector('.shopping-row input'));assert.equal(f.store.pantry(f.profile.id).items.length,1);await click('Clear purchased items');assert.equal(f.store.pantry(f.profile.id).shopping.length,0);
+});
+test('Receipt review requires a date and explicit review, retains evidence and prevents double addition',async t=>{
+ const f=await fixture(t),assetId=uid(),id=uid(),text='GREEN MARKET\n04/05/2026\nCARROTS 1 kg 2.99\nMILK 3.49\nTOTAL 6.48';
+ f.store.addAsset({id:assetId,name:'receipt.png',mime:'image/png',size:4},f.profile.id);
+ const receipt={id,assetId,hash:'a'.repeat(64),status:'review',...parseReceipt(text),text,confidence:85,error:'',createdAt:now(),addedAt:null};
+ f.store.updatePantry(f.profile.id,p=>({...p,receipts:[receipt]}));await f.mount();await click('Pantry');await click('Receipts');await click('Review receipt');assert.match(document.body.textContent,/Ambiguous date/);
+ assert.ok(button('Add 2 items to pantry').disabled);await click(document.querySelector('.receipt-confirm input'));await click('Add 2 items to pantry');assert.match(document.body.textContent,/Confirm the shop and purchase date/);assert.equal(f.store.pantry(f.profile.id).items.length,0);
+ await change(field('Receipt date'),'2026-05-04');await click(document.querySelector('.receipt-confirm input'));await click('Add 2 items to pantry');assert.equal(f.store.pantry(f.profile.id).items.length,2);assert.equal(f.store.pantry(f.profile.id).items[1].amount,null);assert.equal(f.store.pantry(f.profile.id).receipts[0].text,text);
+ await click('View receipt');assert.match(document.body.textContent,/already been added/);assert.equal([...document.querySelectorAll('button')].some(b=>/^Add 2 items/.test(b.textContent)),false);await click('Done');
+});
+test('Pantry profiles stay isolated through the profile picker',async t=>{
+ const f=await fixture(t);f.store.changePantry(f.profile.id,0,{type:'save',item:{...newStock('Only kitchen one'),amount:1}});
+ const second={id:uid(),name:'Kitchen two',units:'metric',avatar:'',createdAt:now()};f.store.saveProfile(second);await f.mount();await click('Pantry');assert.match(document.body.textContent,/Only kitchen one/);await click(aria('Open profiles: Test kitchen'));
+ const picker=document.querySelector('dialog');const target=[...picker.querySelectorAll('button')].find(b=>b.textContent.includes('Kitchen two'));assert.ok(target);await click(target);await click('Pantry');assert.doesNotMatch(document.querySelector('.pantry-page').textContent,/Only kitchen one/);assert.equal(f.store.pantry(second.id).items.length,0);
+});
+
+test('Cook failure retains stock, retry deducts once, and changed plans require another review',async t=>{
+ const f=await fixture(t);f.store.saveRecipe(f.recipe('Measured soup',{ingredients:[parseIngredient('200 g carrots')]}));
+ const item={...newStock('Carrots'),amount:500,unit:'g'};f.store.changePantry(f.profile.id,0,{type:'save',item});await f.mount();await click('Cook recipe');await click('Start cooking');
+ const actual=f.api.pantryChange;f.api.pantryChange=async()=>{throw Error('Write failed');};await click('Finish & update pantry');assert.match(document.body.textContent,/Write failed/);assert.equal(f.store.pantry(f.profile.id).items[0].amount,500);
+ f.api.pantryChange=actual;let pantry=f.store.pantry(f.profile.id);f.store.changePantry(f.profile.id,pantry.revision,{type:'save',item:{...item,amount:100}});await act(async()=>f.emit());await settle();
+ await click('Finish & update pantry');assert.match(document.body.textContent,/Stock or recipe changed/);assert.equal(f.store.pantry(f.profile.id).items[0].amount,100);
+ await click('Check pantry again');assert.match(document.querySelector('dialog').textContent,/Buy 100 g/);await click('Start cooking');await click('Finish & update pantry');assert.equal(f.store.pantry(f.profile.id).items[0].status,'used');assert.equal(f.store.pantry(f.profile.id).cooked.length,1);
+ await click('Pantry');await click('Cooking history');assert.match(document.body.textContent,/Measured soup/);
+});
+test('Receipt paste stays in Pantry, upload failure retries, and review can be resumed after restart',async t=>{
+ const f=await fixture(t);await f.mount();await click('Pantry');let attempts=0;
+ f.api.readReceipt=async(owner)=>{attempts++;if(attempts===1)throw Error('Receipt disk failure');const assetId=uid(),id=uid(),text='MARKET\n2026-01-31\nEGGS 12 CT 3.99';f.store.addAsset({id:assetId,name:'receipt.png',mime:'image/png',size:4},owner);f.store.updatePantry(owner,p=>({...p,receipts:[{id,assetId,hash:'b'.repeat(64),status:'review',...parseReceipt(text),text,confidence:80,error:'',createdAt:now(),addedAt:null}]}));f.emit();return id;};
+ const paste=async()=>{const e=new Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(e,'clipboardData',{value:{files:[{type:'image/png',name:'receipt.png',size:10,arrayBuffer:async()=>new ArrayBuffer(4)}]}});await act(async()=>document.querySelector('.pantry-page').dispatchEvent(e));await settle();};
+ await paste();assert.match(document.body.textContent,/Receipt disk failure/);assert.equal(f.calls.some(c=>c[0]==='startImport'),false);await paste();assert.ok(document.querySelector('[aria-label="Review grocery receipt"]'));
+ await change(field('Shop'),'Corrected market');await click('Save review for later');assert.equal(f.store.pantry(f.profile.id).items.length,0);await f.reopen();assert.equal(f.store.pantry(f.profile.id).receipts[0].shop,'Corrected market');
+ await click('Review receipt');await click(document.querySelector('.receipt-confirm input'));await click('Add 1 items to pantry');assert.equal(f.store.pantry(f.profile.id).items[0].shop,'Corrected market');assert.equal(f.store.pantry(f.profile.id).items[0].amount,12);
+});
+test('Freshness filters and chunked pantry lists retain all batches',async t=>{
+ const f=await fixture(t);f.store.updatePantry(f.profile.id,p=>({...p,items:Array.from({length:60},(_,i)=>({...newStock('Ingredient '+i),amount:1,labelDate:i===0?'2020-01-01':null}))}));await f.mount();await click('Pantry');assert.equal(document.querySelectorAll('.stock-card').length,48);await click(/Show more ingredients/);assert.equal(document.querySelectorAll('.stock-card').length,60);
+ await change(aria('Freshness filter'),'due');assert.equal(document.querySelectorAll('.stock-card').length,1);assert.match(document.querySelector('.stock-card').textContent,/Ingredient 0/);await change(aria('Freshness filter'),'unknown');assert.equal(document.querySelectorAll('.stock-card').length,48);assert.equal(f.store.pantry(f.profile.id).items.length,60);
 });

@@ -2,7 +2,11 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { NibbleApi } from '../src/shared/api';
 
 const api: NibbleApi = {
+  receiptCamera: enabled => ipcRenderer.invoke('receipt:camera', enabled),
   snapshot: () => ipcRenderer.invoke('snapshot'),
+  pantryChange: (profileId, revision, command) => ipcRenderer.invoke('pantry:change', {profileId, revision, command}),
+  readReceipt: (profileId, name, bytes) => ipcRenderer.invoke('receipt:read', {profileId, name, bytes}),
+  retryReceipt: (profileId, id) => ipcRenderer.invoke('receipt:retry', {profileId, id}),
   saveProfile: value => ipcRenderer.invoke('profile:save', value),
   saveRecipe: value => ipcRenderer.invoke('recipe:save', value),
   saveCollection: value => ipcRenderer.invoke('collection:save', value),

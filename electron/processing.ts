@@ -1,12 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { createWorker } from 'tesseract.js';
 import { app, nativeImage } from 'electron';
+import { z } from 'zod';
 import { blankRecipe, type Evidence, type ImportJob, type ImportRequest } from '../src/shared/model';
 import { dedupeEvidenceTexts } from '../src/shared/recipe';
 import { parseRecipeSources } from '../src/shared/text-parser';
+import { assembleImportRecipe } from '../src/shared/video-recipe';
+import { cleanCaption, frameSamplingPlan, mergeOverlayReadings, parseSubtitles, recipeLinksFromCaption, socialRecipeTitle, socialVideoLink, transcriptEvidence, type FrameReading } from '../src/shared/social-video';
+import { downloadSocialVideo, socialDownloadFailure, type SocialDownload, type ToolRunner } from './social-video';
+import { extractCoverFrame, extractOverlayFrames, probeDuration } from './video';
 import { singleImportDraft, importTitleHint } from '../src/shared/import-draft';
 import { recognizeRecipeImage, withAbort, ocrScale, ocrCrop, readFocusedRegion, type ReadOcrRegion } from '../src/shared/ocr-result';
 import { Store } from './database';
@@ -34,7 +39,8 @@ export function runTool(executable: string, args: string[], signal?: AbortSignal
 
 export class ImportService {
   private running = new Map<string, AbortController>();
-  constructor(private store: Store, private media: MediaStore, private notify: () => void) {}
+  /** Tools are injectable so tests can stand in for yt-dlp, Python and FFmpeg. */
+  constructor(private store: Store, private media: MediaStore, private notify: () => void, private tools: { run: ToolRunner } = { run: runTool }) {}
   start(request: ImportRequest): string {
     if (request.browserCapture) request = { ...request, url: request.browserCapture.url };
     this.store.assertProfile(request.profileId);
@@ -61,19 +67,25 @@ export class ImportService {
     mkdirSync(tempDir, { recursive: true });
     mkdirSync(path.join(this.store.directory, 'ocr-cache'), { recursive: true });
     const stage = (message: string) => { signal.throwIfAborted(); job.stage = message; this.store.saveJob(job); this.notify(); };
-    const readImage = async (file: string) => {
-      const readingSignal = AbortSignal.any([signal, AbortSignal.timeout(120000)]);
-      // Installed releases always read their bundled models; no first-run CDN dependency.
-      const languageRoot = app.isPackaged ? path.join(process.resourcesPath, 'ocr')
-        : process.env.NIBBLE_CHANNEL === 'staging' ? path.resolve(app.getAppPath(), '..', 'ocr-assets')
-        : path.join(app.getAppPath(), 'dist-electron', 'ocr');
+    const run = this.tools.run;
+    const readImages = job.request.readImages ?? settings.ocrEnabled;
+    // Installed releases always read their bundled models; no first-run CDN dependency.
+    const languageRoot = () => app.isPackaged ? path.join(process.resourcesPath, 'ocr')
+      : process.env.NIBBLE_CHANNEL === 'staging' ? path.resolve(app.getAppPath(), '..', 'ocr-assets')
+      : path.join(app.getAppPath(), 'dist-electron', 'ocr');
+    const textWorker = async (readingSignal: AbortSignal) => {
       if (!ocr) {
         const cache = path.join(this.store.directory, 'ocr-cache', 'eng-1.0.0-text'); mkdirSync(cache, { recursive: true });
-        const loading = createWorker('eng', 1, localOcrOptions(languageRoot, cache));
+        const loading = createWorker('eng', 1, localOcrOptions(languageRoot(), cache));
         void loading.then(created => { if (readingSignal.aborted) return created.terminate(); }).catch(() => {});
         ocr = await withAbort(loading, readingSignal);
         signal.throwIfAborted();
       }
+      return ocr;
+    };
+    const readImage = async (file: string) => {
+      const readingSignal = AbortSignal.any([signal, AbortSignal.timeout(120000)]);
+      const worker = await textWorker(readingSignal);
       const image = nativeImage.createFromPath(file), size = image.getSize();
       if (image.isEmpty() || size.width * size.height > 40000000) throw new Error('Use a readable image under 40 megapixels.');
       const scale = ocrScale(size.width, size.height), enlarged = image.resize({ width: Math.round(size.width * scale), height: Math.round(size.height * scale), quality: 'best' });
@@ -81,21 +93,89 @@ export class ImportService {
       const readRegion: ReadOcrRegion = async (box, kind) => {
         if (!numbers) {
           const cache = path.join(this.store.directory, 'ocr-cache', 'eng-1.0.0-numbers'); mkdirSync(cache, { recursive: true });
-          const loading = createWorker('eng', 0, localOcrOptions(path.join(languageRoot, 'numbers'), cache));
+          const loading = createWorker('eng', 0, localOcrOptions(path.join(languageRoot(), 'numbers'), cache));
           void loading.then(created => { if (readingSignal.aborted) return created.terminate(); }).catch(() => {});
           numbers = await withAbort(loading, readingSignal);
         }
         const crop = enlarged.crop(ocrCrop(box, dimensions.width, dimensions.height));
         return readFocusedRegion(numbers, height => crop.resize({ height, quality: 'best' }).toPNG(), kind, readingSignal);
       };
-      return recognizeRecipeImage(ocr, enlarged.toPNG(), dimensions.width, dimensions.height, readingSignal, readRegion);
+      return recognizeRecipeImage(worker, enlarged.toPNG(), dimensions.width, dimensions.height, readingSignal, readRegion);
+    };
+    /** Sparse-text OCR of pre-binarized overlay frames, merged across frames. */
+    const readOverlayText = async (frames: { file: string; frame: number }[]) => {
+      const budget = AbortSignal.timeout(240000), readingSignal = AbortSignal.any([signal, budget]);
+      const worker = await textWorker(readingSignal);
+      await withAbort(worker.setParameters({ tessedit_pageseg_mode: '11' as never, preserve_interword_spaces: '1', user_defined_dpi: '300' }), readingSignal);
+      const readings: FrameReading[] = [];
+      try {
+        for (const item of frames) {
+          readingSignal.throwIfAborted();
+          const { data } = await withAbort(worker.recognize(readFileSync(item.file), {}, { text: true, blocks: true }), readingSignal);
+          readings.push({ frame: item.frame, lines: (data.lines ?? []).slice(0, 200).map(line => ({ text: line.text.trim().slice(0, 500), confidence: Number.isFinite(line.confidence) ? line.confidence : null })) });
+        }
+      } catch (error) {
+        signal.throwIfAborted();
+        if (!budget.aborted) throw error;
+        notes.push('Reading on-screen text took longer than 4 minutes; the remaining frames were skipped.');
+        await ocr?.terminate().catch(() => {}); ocr = undefined;
+      }
+      return mergeOverlayReadings(readings);
+    };
+    const short = (error: unknown) => (error instanceof Error ? error.message : '').split('\n').map(line => line.trim()).filter(Boolean).slice(-1)[0]?.replace(/[A-Za-z]:\\[^\s'"]+|\/(?:home|Users|tmp|var)\/[^\s'"]+/g, '[file]').slice(0, 200) ?? '';
+    const missingTool = (error: unknown) => (error as { code?: string } | null)?.code === 'ENOENT';
+    /** Speech, then on-screen text. Each part fails independently and keeps what it found. */
+    const processVideo = async (file: string, label: string, assetId: string | null, known: { duration?: number | null; transcribed?: boolean }) => {
+      let duration = known.duration ?? null;
+      if (!known.transcribed) {
+        if (!settings.videoEnabled) notes.push(`${label}: speech was not transcribed. Turn on "Transcribe videos locally" in Settings (Python with Whisper) to read what is said.`);
+        else {
+          stage(`Transcribing audio: ${label}`);
+          try {
+            const workerRoot = app.isPackaged ? process.resourcesPath : app.getAppPath();
+            const output = await run(settings.pythonPath, [path.join(workerRoot, 'workers', 'transcribe.py'), '--file', file, '--model', settings.whisperModel], signal, 300000);
+            const segments = z.array(z.object({ start: z.number(), end: z.number(), text: z.string().max(20000) })).max(20000).parse(JSON.parse(output));
+            if (segments.length) evidence.push({ id: randomUUID(), kind: 'transcript', label: `${label}: speech transcript`, text: segments.map(s => `[${s.start.toFixed(1)}–${s.end.toFixed(1)}s] ${s.text}`).join('\n').slice(0, 250000), assetId });
+            else notes.push(`${label}: no speech was detected.`);
+          } catch (error) { signal.throwIfAborted(); notes.push(`${label}: speech could not be transcribed. ${short(error)} Check Python and Whisper in Settings.`); }
+          persistEvidence();
+        }
+      }
+      if (readImages) {
+        stage(`Reading on-screen text: ${label}`);
+        try {
+          duration ??= await probeDuration(run, settings.ffmpegPath, file, signal);
+          const plan = frameSamplingPlan(duration);
+          const frames = await extractOverlayFrames(run, settings.ffmpegPath, file, path.join(tempDir, 'frames-' + randomUUID()), plan, signal);
+          stage(`Reading on-screen text: ${label} (${new Set(frames.map(f => f.frame)).size} moments)`);
+          const merged = await readOverlayText(frames);
+          if (merged.text) evidence.push({ id: randomUUID(), kind: 'frame', label: `${label}: on-screen text (sampled every ${plan.interval}s${duration !== null && duration > 600 ? ', first 10 minutes' : ''})`, text: merged.text.slice(0, 250000), assetId });
+          else notes.push(`${label}: no readable on-screen text was found.`);
+        } catch (error) {
+          signal.throwIfAborted();
+          notes.push(missingTool(error) ? 'Install FFmpeg (see Settings) to read on-screen text in videos.' : `${label}: on-screen text could not be read. ${short(error)}`);
+        }
+        persistEvidence();
+      }
+      return duration;
     };
     const cancelOcr = () => { void ocr?.terminate().catch(() => {}); void numbers?.terminate().catch(() => {}); };
     signal.addEventListener('abort', cancelOcr, { once: true });
     const persistEvidence = () => {
       if (recipes.length) { job.drafts = singleImportDraft(recipes.map(recipe => ({ ...recipe, evidence: [...evidence] })), importTitleHint(job)); this.store.saveJob(job); this.notify(); return; }
-      const partial = parseRecipeSources(evidence.filter(e => e.kind !== 'website'), job.profileId);
-      partial.evidence = [...evidence]; partial.sourceUrl = job.request.url; job.drafts = [partial]; this.store.saveJob(job); this.notify();
+      const partial = assembleImportRecipe([...evidence], job.profileId);
+      partial.sourceUrl = job.request.url; job.drafts = [partial]; this.store.saveJob(job); this.notify();
+    };
+    const social = job.request.browserCapture ? null : socialVideoLink(job.request.url);
+    let download: SocialDownload | null = null, creator = '', linkedPage = '', videoFile: string | null = null, videoDuration: number | null = null;
+    const importWebsite = async (url: string, explain: boolean) => {
+      stage('Reading recipe webpage');
+      try {
+        const page = await fetchPublic(url, signal);
+        const extracted = extractWebsite(page.body, page.url, job.profileId);
+        recipes = extracted.recipes; websiteImages = extracted.images; evidence.push(extracted.evidence);
+        persistEvidence();
+      } catch (error) { signal.throwIfAborted(); if (explain) notes.push(`Can't import this link? Use Import from browser to read a page you opened, add screenshots of the ingredients and instructions, or upload the video. ${error instanceof Error ? error.message : ''}`); }
     };
     try {
       const request = job.request;
@@ -105,15 +185,47 @@ export class ImportService {
         const extracted = extractBrowserCapture(request.browserCapture, request.profileId);
         recipes = extracted.recipes; evidence.push(extracted.evidence);
         job.drafts = singleImportDraft(recipes, importTitleHint(job)); this.store.saveJob(job); this.notify();
-      } else if (request.url.trim()) {
-        stage('Reading recipe webpage');
-        try {
-          const page = await fetchPublic(request.url, signal);
-          const extracted = extractWebsite(page.body, page.url, request.profileId);
-          recipes = extracted.recipes; websiteImages = extracted.images; evidence.push(extracted.evidence);
+      } else if (social) {
+        const wantVideo = readImages || settings.videoEnabled;
+        // With FFmpeg, yt-dlp can merge a sharper video stream for on-screen text.
+        let merge = false;
+        if (wantVideo) { try { await run(settings.ffmpegPath, ['-version'], signal, 10000); merge = true; } catch { signal.throwIfAborted(); } }
+        stage(`Downloading the ${social.platform} video`);
+        try { download = await downloadSocialVideo(run, settings, social, path.join(tempDir, 'social'), { video: wantVideo, merge }, signal); }
+        catch (error) { signal.throwIfAborted(); notes.push(socialDownloadFailure(error, social.platform)); }
+        if (download) {
+          const { info } = download;
+          if (download.problem) notes.push(download.problem);
+          creator = social.platform === 'TikTok' && info.uploader ? '@' + info.uploader.replace(/^@/, '') : info.channel || info.uploader || info.creator || '';
+          const caption = cleanCaption(info.description ?? '');
+          const captionEvidence: Evidence | null = caption ? { id: randomUUID(), kind: 'text', label: `${social.platform} caption${creator ? ' · ' + creator : ''}`, text: caption, assetId: null } : null;
+          if (captionEvidence) evidence.push(captionEvidence);
+          const spoken = download.subtitles ? parseSubtitles(download.subtitles.text) : [];
+          if (spoken.length) evidence.push({ id: randomUUID(), kind: 'transcript', label: `${social.platform} captions (${download.subtitles!.language})`, text: transcriptEvidence(spoken).slice(0, 250000), assetId: null });
           persistEvidence();
-        } catch (error) { signal.throwIfAborted(); notes.push(`Can't import this link? Use Import from browser to read a page you opened, add screenshots of the ingredients and instructions, or upload the video. ${error instanceof Error ? error.message : ''}`); }
-      }
+          // Many creators keep the written recipe on a linked page rather than in the caption.
+          if (captionEvidence && parseRecipeSources([captionEvidence], request.profileId).ingredients.length < 2) {
+            for (const link of recipeLinksFromCaption(info.description ?? '')) {
+              stage('Reading the recipe linked in the caption');
+              try {
+                const page = await fetchPublic(link, signal);
+                const extracted = extractWebsite(page.body, page.url, request.profileId);
+                if (!extracted.recipes.some(recipe => recipe.ingredients.length)) continue;
+                recipes = extracted.recipes; websiteImages = extracted.images; evidence.push(extracted.evidence); linkedPage = page.url;
+                persistEvidence(); break;
+              } catch { signal.throwIfAborted(); }
+            }
+          }
+          if (download.videoFile && recipes.some(recipe => recipe.ingredients.length && recipe.steps.length)) notes.push('The linked recipe page had the full recipe, so the video itself was not transcribed or read.');
+          else if (download.videoFile) {
+            let assetId: string | null = null;
+            // Keep the original locally (like uploads) unless the user turned that off.
+            if (settings.keepMedia) { try { assetId = this.media.addVideo(download.videoFile, request.profileId).id; } catch { /* Read the temporary copy instead. */ } }
+            videoFile = assetId ? this.media.file(assetId) : download.videoFile;
+            videoDuration = await processVideo(videoFile, `${social.platform} video`, assetId, { duration: info.duration ?? null, transcribed: spoken.length > 0 });
+          }
+        } else await importWebsite(request.url, false);
+      } else if (request.url.trim()) await importWebsite(request.url, true);
       for (const id of request.assetIds) {
         signal.throwIfAborted();
         const asset = this.store.asset(id, request.profileId);
@@ -133,22 +245,7 @@ export class ImportService {
               await numbers?.terminate().catch(() => {}); numbers = undefined;
             }
           }
-        } else {
-          if (!settings.videoEnabled) { notes.push('Video processing is not enabled. Configure FFmpeg and Whisper in Settings.'); continue; }
-          stage(`Transcribing audio: ${asset.name}`);
-          const workerRoot = app.isPackaged ? process.resourcesPath : app.getAppPath();
-          const output = await runTool(settings.pythonPath, [path.join(workerRoot, 'workers', 'transcribe.py'), '--file', this.media.file(id), '--model', settings.whisperModel], signal, 300000);
-          const segments = JSON.parse(output) as { start: number; end: number; text: string }[];
-          evidence.push({ id: randomUUID(), kind: 'transcript', label: asset.name, text: segments.map(s => `[${s.start.toFixed(1)}–${s.end.toFixed(1)}s] ${s.text}`).join('\n'), assetId: id });
-          if (settings.ocrEnabled) {
-            stage('Reading on-screen video instructions');
-            const frameDir = path.join(tempDir, id); mkdirSync(frameDir, { recursive: true });
-            await runTool(settings.ffmpegPath, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file,pipe', '-i', this.media.file(id), '-t', '600', '-vf', 'fps=1/15,scale=1280:-2', '-frames:v', '40', path.join(frameDir, 'frame-%03d.png')], signal);
-            const texts: string[] = [];
-            for (const frame of readdirSync(frameDir).sort()) { signal.throwIfAborted(); texts.push((await readImage(path.join(frameDir, frame))).text); }
-            evidence.push({ id: randomUUID(), kind: 'frame', label: `${asset.name}: frames sampled every 15 seconds (first 10 minutes)`, text: dedupeEvidenceTexts(texts), assetId: id });
-          }
-        }
+        } else await processVideo(this.media.file(id), asset.name, id, {});
         // Persist partial evidence so a canceled or failed import can still be reviewed.
         persistEvidence();
       }
@@ -156,7 +253,7 @@ export class ImportService {
       if (!recipes.length) {
         const manualEvidence = evidence.filter(e => e.kind !== 'website').map(e => e.text).join('\n');
         const eligibleText = request.url ? manualEvidence : combined;
-        const sourceDraft = parseRecipeSources(evidence.filter(e => e.kind !== 'website'), request.profileId);
+        const sourceDraft = assembleImportRecipe(evidence, request.profileId);
         if (sourceDraft.ingredients.length) recipes = [sourceDraft];
         if (!recipes.length && request.useAI && settings.useAI && eligibleText.trim()) {
           stage('Organizing recipe with your local model');
@@ -165,12 +262,19 @@ export class ImportService {
         }
         if (!recipes.length) {
           // Website prose and error pages must not become invented recipe ingredients.
-          recipes = [parseRecipeSources(evidence.filter(e => e.kind !== 'website'), request.profileId)];
-          if (request.url && !manualEvidence.trim()) notes.push('No recipe card or ingredient section was found. The page may require JavaScript or block imports. Paste the recipe text or add screenshots.');
+          recipes = [assembleImportRecipe(evidence, request.profileId)];
+          if (request.url && !social && !manualEvidence.trim()) notes.push('No recipe card or ingredient section was found. The page may require JavaScript or block imports. Paste the recipe text or add screenshots.');
         }
       } else if (request.assetIds.length || request.text.trim()) notes.push('Website fields were preserved. Review the additional evidence for corrections.');
-      const platform = /(?:instagram\.com)/i.test(request.url) ? 'Instagram' : /(?:tiktok\.com)/i.test(request.url) ? 'TikTok' : request.url ? 'Website' : request.assetIds.length ? 'Upload' : 'Text';
+      const platform = social?.platform ?? (/(?:instagram\.com)/i.test(request.url) ? 'Instagram' : /(?:tiktok\.com)/i.test(request.url) ? 'TikTok' : request.url ? 'Website' : request.assetIds.length ? 'Upload' : 'Text');
+      if (linkedPage) notes.push(`Ingredients and steps came from the recipe page linked in the caption: ${linkedPage}`);
       for (const recipe of recipes) {
+        if (social) {
+          // The video stays the source; a linked page is recorded as evidence.
+          recipe.sourceUrl = request.url.trim();
+          recipe.creator ||= creator;
+          if (!linkedPage && download) recipe.title = socialRecipeTitle(social.platform, download.info.title, recipe.title, creator);
+        }
         recipe.sourceUrl ||= request.url; recipe.platform = platform; recipe.evidence = evidence;
         recipe.coverId ??= request.assetIds.find(id => this.store.asset(id, request.profileId).mime.startsWith('image/')) ?? null;
         recipe.warnings = [...new Set([...recipe.warnings, ...notes])];
@@ -218,6 +322,22 @@ export class ImportService {
           }
         }
         if (!selected) draft.warnings.push('The website photo could not be saved. ' + [...new Set(failures.length ? failures : ['The image server timed out.'])].join(' ') + ' Retry the import or choose a cover photo in Edit recipe.');
+      }
+      if (draft && download && !draft.coverId) {
+        stage('Saving the video cover');
+        const candidates: (() => Promise<string>)[] = [];
+        if (download.thumbnailFile) candidates.push(async () => download!.thumbnailFile!);
+        if (videoFile) candidates.push(() => extractCoverFrame(run, settings.ffmpegPath, videoFile!, path.join(tempDir, 'cover.png'), videoDuration, signal));
+        const failures: string[] = [];
+        for (const candidate of candidates) {
+          try {
+            const asset = await this.media.addCoverPhoto(readFileSync(await candidate()), `${draft.title.slice(0, 250)} - video cover.png`, request.profileId, signal);
+            draft.coverId = asset.id;
+            draft.evidence.push({ id: randomUUID(), kind: 'image', label: `Cover from the ${social!.platform} video`, text: '', assetId: asset.id });
+            break;
+          } catch (error) { signal.throwIfAborted(); failures.push(coverPhotoFailure(error)); }
+        }
+        if (!draft.coverId && candidates.length) draft.warnings.push('The video cover could not be saved. ' + [...new Set(failures)].join(' ') + ' Choose a cover photo in Edit recipe.');
       }
       signal.throwIfAborted(); job.status = 'review';
       job.stage = job.drafts.some(recipe => recipe.ingredients.length) ? `${job.drafts[0].ingredients.length} ingredients extracted · review recipe` : 'No ingredients extracted · source needs attention';

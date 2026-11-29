@@ -86,11 +86,14 @@ export const settingsSchema = z.object({
   model: z.string().max(200), useAI: z.boolean(), ocrEnabled: z.boolean(),
   videoEnabled: z.boolean(), pythonPath: z.string().max(1000), ffmpegPath: z.string().max(1000),
   whisperModel: z.enum(['tiny', 'base', 'small']), keepMedia: z.boolean(), setupDone: z.boolean(),
+  // Optional yt-dlp for TikTok, Instagram and YouTube links. Older saved settings get these defaults.
+  ytDlpPath: z.string().max(1000).default('yt-dlp'),
+  socialCookies: z.enum(['', 'firefox', 'edge', 'chrome', 'brave', 'chromium', 'opera', 'vivaldi']).default(''),
 });
 export type Settings = z.infer<typeof settingsSchema>;
-export const defaultSettings: Settings = { model: '', useAI: false, ocrEnabled: false, videoEnabled: false, pythonPath: 'python', ffmpegPath: 'ffmpeg', whisperModel: 'tiny', keepMedia: true, setupDone: false };
-export type Snapshot = { profiles: Profile[]; recipes: Recipe[]; tags: Tag[]; groups: TagGroup[]; collections: Collection[]; jobs: ImportJob[]; settings: Settings; hasUsdaKey: boolean };
-export type Capabilities = { ramGB: number; models: string[]; ollama: boolean; ffmpeg: boolean; whisper: boolean };
+export const defaultSettings: Settings = { model: '', useAI: false, ocrEnabled: false, videoEnabled: false, pythonPath: 'python', ffmpegPath: 'ffmpeg', whisperModel: 'tiny', keepMedia: true, setupDone: false, ytDlpPath: 'yt-dlp', socialCookies: '' };
+export type Snapshot = { pantries?: import('./pantry').Pantry[]; profiles: Profile[]; recipes: Recipe[]; tags: Tag[]; groups: TagGroup[]; collections: Collection[]; jobs: ImportJob[]; settings: Settings; hasUsdaKey: boolean };
+export type Capabilities = { ramGB: number; models: string[]; ollama: boolean; ffmpeg: boolean; whisper: boolean; ytDlp?: string | null; deno?: boolean };
 export function blankRecipe(profileId: string): Recipe {
   const now = new Date().toISOString();
   return { id: uid(), profileId, title: 'Untitled recipe', description: '', coverId: null, sourceUrl: '', creator: '', platform: 'Manual', servings: null, yieldText: '', servingSize: '', websiteImport: null, prepMinutes: null, cookMinutes: null, totalMinutes: null, ingredients: [], steps: [], evidence: [], warnings: [], notes: '', tagIds: [], collectionIds: [], favorite: false, status: 'review', sourceNutrition: null, createdAt: now, updatedAt: now, deletedAt: null, revision: 0 };

@@ -48,3 +48,18 @@ export async function createPreviewReader(progress: (message: string) => void, s
     };
   } catch (error) { signal.removeEventListener('abort', cancel); await worker?.terminate().catch(() => {}); await numbers?.terminate().catch(() => {}); throw error; }
 }
+
+/** Plain receipt OCR uses the same bundled local English model, without recipe-number heuristics. */
+export async function readPreviewReceipt(dataUrl:string,signal:AbortSignal){
+ let worker:Worker|undefined;const timed=AbortSignal.any([signal,AbortSignal.timeout(120000)]);
+ const stop=()=>{void worker?.terminate().catch(()=>{});};timed.addEventListener('abort',stop,{once:true});
+ try{
+  const image=new Image();image.src=dataUrl;await withAbort(image.decode(),timed);
+  if(!image.naturalWidth||image.naturalWidth*image.naturalHeight>40000000)throw new Error('Use an image under 40 megapixels.');
+  const canvas=document.createElement('canvas'),scale=Math.min(1,2200/image.naturalWidth,10000/image.naturalHeight);canvas.width=Math.round(image.naturalWidth*scale);canvas.height=Math.round(image.naturalHeight*scale);
+  const context=canvas.getContext('2d')!;context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0,canvas.width,canvas.height);
+  const loading=createWorker('eng',1,{workerPath:'/ocr/worker.min.js',workerBlobURL:false,corePath:'/ocr/tesseract-core-lstm.wasm.js',langPath:'/ocr',gzip:true,cachePath:'nibble-preview-ocr-v1',errorHandler:()=>{}});
+  void loading.then(w=>{if(timed.aborted)return w.terminate();}).catch(()=>{});
+  worker=await withAbort(loading,timed);const {data}=await withAbort(worker.recognize(canvas),timed);return {text:data.text.slice(0,100000),confidence:data.confidence};
+ }finally{timed.removeEventListener('abort',stop);await worker?.terminate().catch(()=>{});}
+}

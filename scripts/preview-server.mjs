@@ -28,7 +28,7 @@ export function previewHandler(output, load = readFile) {
     // Only the fixed local worker may compile WASM. No external connections,
     // inline/eval JavaScript, arbitrary workers, or database endpoints are allowed.
     const worker = request.url === '/ocr/worker.min.js';
-    response.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'self'${worker ? " 'wasm-unsafe-eval'" : ''}; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
+    response.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'self'${worker ? " 'wasm-unsafe-eval'" : ''}; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
     const host = `127.0.0.1:${request.socket.localPort}`;
     if (request.headers.host !== host || (request.headers.origin && request.headers.origin !== `http://${host}`)) {
       response.writeHead(403).end('Local preview only'); return;

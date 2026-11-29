@@ -1,5 +1,19 @@
 # Changelog
 
+## Staging — recipe videos from TikTok, Instagram Reels and YouTube Shorts
+
+- Paste an individual TikTok, Instagram Reel or YouTube Short link to build one review draft from its caption, a recipe page linked in the caption, on-screen text and spoken audio. Uses the optional, free yt-dlp tool (plus Deno for YouTube and FFmpeg for on-screen text).
+- On-screen text reading now samples short videos about every second and isolates outlined and boxed caption styles before OCR; repeated readings are merged. Uploaded videos use the same reader.
+- What is said is turned into suggested ingredients (with the heard phrase and timestamp) and steps. Platform caption files are used before local Whisper. Each tool can be missing without failing the import.
+- Settings adds a **Recipe videos from links** panel (yt-dlp path, optional browser sign-in for Instagram, tool checks). Library filter adds YouTube.
+- Production and version numbers remain unchanged.
+
+## Staging — pantry, receipt photos and cooking
+
+- Added profile-isolated pantry batches, receipt-photo OCR with review, optional camera capture, source-linked storage reminders, shopping shortages and confirmed cooking deductions.
+- Added shared motion, reduced-motion handling, search/list performance improvements and pantry backup/recovery checks.
+- Production and version numbers remain unchanged. See [staging behavior and validation](docs/PANTRY_STAGING.md).
+
 ## Production update - October 26, 2026 (version unchanged)
 
 - Promoted embedded browser-companion dish photos and Ctrl+V cover selection from staging.

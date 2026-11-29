@@ -1,0 +1,11 @@
+import { useEffect, useState } from 'react';
+import type { Recipe, Profile } from '../shared/model';
+import { displayAmount } from '../shared/recipe';
+import { Modal, Icon } from './ui';
+export function CookingView({ recipe, units, onClose, onFinish }: { recipe: Recipe; units: Profile['units']; onClose: () => void; onFinish?: () => void }) {
+  const [step, setStep] = useState(0); const [checked, setChecked] = useState<string[]>([]); const [deadline, setDeadline] = useState<number | null>(null); const [now, setNow] = useState(Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+  const remaining = deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000));
+  const duration = recipe.steps[step]?.text.match(/\b(\d+)\s*(minutes?|mins?)\b/i);
+  return <Modal title={recipe.title} onClose={onClose} wide><div className="cook-columns"><aside><h3>Get everything ready</h3>{recipe.ingredients.map(item => <label key={item.id} className={`cooking-ingredient ${checked.includes(item.id) ? 'done' : ''}`}><input type="checkbox" checked={checked.includes(item.id)} onChange={() => setChecked(current => current.includes(item.id) ? current.filter(i => i !== item.id) : [...current, item.id])}/>{displayAmount(item, units)}</label>)}</aside><section><span className="eyebrow">STEP {step + 1} OF {recipe.steps.length}</span><p className="cooking-step" key={step}>{recipe.steps[step]?.text}</p>{duration && <button className="secondary" onClick={() => { const startedAt = Date.now(); setNow(startedAt); setDeadline(startedAt + Number(duration[1]) * 60000); }}><Icon name="clock"/>Start {duration[1]} minute timer</button>}{remaining !== null && <p role="status" className="timer">{remaining === 0 ? 'Timer complete' : `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`}</p>}<div className="dialog-footer"><button className="secondary" disabled={step === 0} onClick={() => setStep(s => s - 1)}>Previous</button><button className="primary" onClick={() => step < recipe.steps.length - 1 ? setStep(s => s + 1) : (onFinish ?? onClose)()}>{step < recipe.steps.length - 1 ? 'Next step' : onFinish ? 'Finish cooking' : 'Enjoy your meal'}<Icon name="arrow"/></button></div></section></div></Modal>;
+}

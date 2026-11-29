@@ -4,9 +4,14 @@
 
 Nibble is a Windows desktop cookbook that turns recipe websites, pasted text and screenshots into editable recipes. Recipes, photos, collections and import drafts are stored locally. No online account, subscription or paid AI service is required.
 
+## Pantry staging preview
+
+The next staging build adds receipt-photo/camera import, pantry batches and storage reminders, recipe ingredient checks, shopping shortages and confirmed cooking deductions. Run `Start-Nibble-Staging.cmd`. See [the pantry staging guide and verification limits](docs/PANTRY_STAGING.md). Production remains unchanged.
+
 ## What you can do
 
 - Import a public HTTPS recipe page, a saved browser recipe file, text or screenshots into one consistent review draft.
+- Paste a TikTok, Instagram Reel or YouTube Short link. With the optional free yt-dlp tool, Nibble reads the caption, a recipe page linked from it, on-screen text and what is said, then builds one draft for review. See [setup](docs/SETUP.md#tiktok-instagram-reels-and-youtube-shorts-links).
 - Automatically choose a likely dish photo from a website's recipe metadata or prominent page images and use it on Home, recipe cards and the full recipe page. Change or remove the cover when needed. Paste an image with Ctrl+V in Change cover photo, preview it, then choose Use this photo and save.
 - Save a reviewed draft and immediately open the full recipe page. Reopening a saved card uses the same page; Edit recipe is a separate mode.
 - Find unfinished imports in **Drafts**. Saved and trashed recipes leave that list; original evidence and recovery records remain available.
@@ -69,9 +74,9 @@ Recipes are stored in the local Electron user-data folder. Staging and preview d
 
 Direct website imports contact the source website and may download its selected photo from a public image host. Photos are saved locally; remote photo failures do not discard the recipe. The browser companion embeds a readable dish photo in its JSON when available; Nibble imports it offline and applies it as the cover. Protected images can be copied and pasted manually. The browser companion reads only a page you choose and does not read cookies, passwords or other tabs.
 
-Photo selection uses metadata, title matches and page placement rather than visual food recognition. OCR and extracted quantities require review. Saving does not certify that a recipe or its nutrition is correct. Instagram/TikTok restrictions and private content are not bypassed; screenshots, saved browser files, pasted captions and user-provided videos are supported alternatives.
+Photo selection uses metadata, title matches and page placement rather than visual food recognition. OCR and extracted quantities require review. Saving does not certify that a recipe or its nutrition is correct. Social video links use yt-dlp on this device; Instagram's optional browser sign-in is read by yt-dlp per download and never stored by Nibble. Private content you cannot view is not unlocked; screenshots, saved browser files, pasted captions and user-provided videos remain alternatives.
 
-Optional Ollama, FFmpeg and Python/Whisper tools are installed separately. USDA requires your own free key in Settings. No credentials are included in this repository. Backups may contain personal recipe content and photos; keep them private.
+Optional Ollama, yt-dlp, Deno, FFmpeg and Python/Whisper tools are installed separately. USDA requires your own free key in Settings. No credentials are included in this repository. Backups may contain personal recipe content and photos; keep them private.
 
 ## Project map
 

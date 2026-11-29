@@ -1,0 +1,20 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
+import sharp from 'sharp';
+const root=path.resolve('.nibble-test/pantry');await mkdir(root,{recursive:true});
+const file=path.join(root,'receipt-ocr.cjs');
+await build({stdin:{contents:"export {normalizeReceipt,recognizeReceipt} from './electron/receipts'; export {parseReceipt} from './src/shared/receipt-parser';",loader:'ts',resolveDir:process.cwd()},outfile:file,bundle:true,platform:'node',format:'cjs',packages:'external',logLevel:'silent'});
+const {normalizeReceipt,recognizeReceipt,parseReceipt}=createRequire(import.meta.url)(file);
+test('local OCR reads a synthetic receipt photo, including shop, date and package amounts',{timeout:150000},async()=>{
+ const lines=['GREEN MARKET','2026-10-20','GROCERY RECEIPT','EGGS 12 CT              3.99','CARROTS 1 kg           2.49','MILK 1 L               3.49','DISH SOAP              4.99','SUBTOTAL              14.96','TAX                    0.40','TOTAL                 15.36','VISA                  15.36'];
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1500"><rect width="100%" height="100%" fill="white"/>'+lines.map((s,i)=>'<text x="70" y="'+(100+i*95)+'" font-family="Consolas, monospace" font-size="44" fill="black">'+s+'</text>').join('')+'</svg>';
+ const image=await sharp(Buffer.from(svg)).jpeg({quality:85}).toBuffer();await writeFile(path.join(root,'receipt-fixture.jpg'),image);
+ const normalized=await normalizeReceipt(image),result=await recognizeReceipt(normalized,path.resolve('.nibble-staging/ocr-assets'),path.join(root,'ocr-cache'),new AbortController().signal);
+ const parsed=parseReceipt(result.text);await writeFile(path.join(root,'ocr-result.json'),JSON.stringify({...result,parsed},null,2));
+ assert.equal(parsed.shop,'GREEN MARKET');assert.equal(parsed.date,'2026-10-20');assert.equal(parsed.rows.length,4);
+ assert.equal(parsed.rows.find(r=>/Eggs/i.test(r.name)).amount,12);assert.equal(parsed.rows.find(r=>/Carrots/i.test(r.name)).unit,'kg');assert.equal(parsed.rows.find(r=>/Soap/i.test(r.name)).included,false);
+});

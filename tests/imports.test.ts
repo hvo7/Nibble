@@ -13,7 +13,9 @@ import { conflictHtml, sourceRecipe, jsonLd } from './fixtures/website';
 import { savedBrowserRecipe } from './fixtures/browser-capture';
 
 let directory: string; let store: Store; let service: ImportService; let profileId: string;
-beforeEach(async () => { directory = mkdtempSync(path.join(os.tmpdir(), 'nibble-import-')); store = new Store(directory); await store.open(); profileId = uid(); store.saveProfile({ id: profileId, name: 'Kitchen', units: 'metric', avatar: '', createdAt: '' }); service = new ImportService(store, new MediaStore(store), () => {}); vi.mocked(fetchPublic).mockReset(); vi.mocked(fetchPublicImage).mockReset(); });
+// No optional tools (yt-dlp, FFmpeg, Python) are installed in these scenarios.
+const missingTools = async () => { throw Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }); };
+beforeEach(async () => { directory = mkdtempSync(path.join(os.tmpdir(), 'nibble-import-')); store = new Store(directory); await store.open(); profileId = uid(); store.saveProfile({ id: profileId, name: 'Kitchen', units: 'metric', avatar: '', createdAt: '' }); service = new ImportService(store, new MediaStore(store), () => {}, { run: missingTools }); vi.mocked(fetchPublic).mockReset(); vi.mocked(fetchPublicImage).mockReset(); });
 afterEach(() => { vi.restoreAllMocks(); service.cancelAll(); store.close(); rmSync(directory, { recursive: true, force: true }); });
 describe('Import jobs and saved data', () => {
   it('imports a saved browser page without calling the blocked website and persists its evidence', async () => {

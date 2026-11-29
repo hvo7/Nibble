@@ -1,3 +1,4 @@
+import { assertPantryIntegrity, applyPantryCommand, emptyPantry, pantrySchema, type Pantry, type PantryCommand } from '../src/shared/pantry';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -35,7 +36,7 @@ export class Store {
     this.db = new SqliteDriver(this.file);
     this.db.run('PRAGMA foreign_keys = ON');
     const version = Number(this.rows('PRAGMA user_version')[0]?.user_version ?? 0);
-    if (version > 1) throw new Error('This library needs a newer version of Nibble.');
+    if (version > 2) throw new Error('This library needs a newer version of Nibble.');
     if (version === 0) this.transaction(() => {
       this.db.run(`
         CREATE TABLE profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, data TEXT NOT NULL);
@@ -53,6 +54,8 @@ export class Store {
         PRAGMA user_version = 1;
       `);
     });
+    if (version < 2) this.transaction(() => this.db.run('CREATE TABLE pantry_state (profile_id TEXT PRIMARY KEY REFERENCES profiles(id), data TEXT NOT NULL); PRAGMA user_version = 2;'));
+    for (const row of this.rows('SELECT data FROM pantry_state')) { const p = pantrySchema.parse(JSON.parse(String(row.data))); if (p.receipts.some(r => r.status === 'reading')) this.updatePantry(p.profileId, state => { for (const r of state.receipts) if (r.status === 'reading') { r.status = 'failed'; r.error = 'Reading was interrupted. Retry this receipt; no stock was added.'; } return state; }); }
     // Interrupted jobs are recoverable evidence, never an indefinite spinner after restart.
     const interrupted = this.rows('SELECT data FROM jobs').map(row => JSON.parse(row.data as string) as ImportJob).filter(job => job.status === 'running');
     if (interrupted.length) this.transaction(() => { for (const job of interrupted) { job.status = 'failed'; job.error = 'Processing was interrupted. Retry to create a new draft; saved edits are preserved.'; this.putJobRaw(job); } });
@@ -84,7 +87,27 @@ export class Store {
       recipe.collectionIds = recipe.collectionIds.filter(id => collectionIds.has(id));
       return recipe;
     });
-    return { profiles: this.rows('SELECT data FROM profiles').map(r => JSON.parse(r.data as string)), recipes, tags, groups, collections: this.rows('SELECT data FROM collections').map(r => JSON.parse(r.data as string)), jobs: this.rows('SELECT data FROM jobs').map(r => JSON.parse(r.data as string)), settings: this.settings(), hasUsdaKey: Boolean(this.getSetting('usdaKey')) };
+    return { pantries: this.rows('SELECT data FROM pantry_state').map(r => pantrySchema.parse(JSON.parse(String(r.data)))), profiles: this.rows('SELECT data FROM profiles').map(r => JSON.parse(r.data as string)), recipes, tags, groups, collections: this.rows('SELECT data FROM collections').map(r => JSON.parse(r.data as string)), jobs: this.rows('SELECT data FROM jobs').map(r => JSON.parse(r.data as string)), settings: this.settings(), hasUsdaKey: Boolean(this.getSetting('usdaKey')) };
+  }
+  pantry(profileId: string): Pantry { this.assertProfile(profileId); const row = this.rows('SELECT data FROM pantry_state WHERE profile_id=?',[profileId])[0]; return row ? pantrySchema.parse(JSON.parse(String(row.data))) : emptyPantry(profileId); }
+  updatePantry(profileId: string, update: (state: Pantry) => Pantry): Pantry {
+    return this.transaction(() => {
+      const current = this.pantry(profileId), next = pantrySchema.parse(update(structuredClone(current)));
+      assertPantryIntegrity(next);
+      if (next.profileId !== profileId) throw new Error('Cannot move pantry between profiles.');
+      next.revision = current.revision + 1;
+      for (const receipt of next.receipts) this.asset(receipt.assetId, profileId);
+      this.db.run('INSERT INTO pantry_state VALUES (?,?) ON CONFLICT(profile_id) DO UPDATE SET data=excluded.data',[profileId,JSON.stringify(next)]); return next;
+    });
+  }
+  changePantry(profileId: string, revision: number, command: PantryCommand): Pantry {
+    const current=this.pantry(profileId);
+    if (command.type==='cook' && current.cooked.some(c=>c.id===command.id)) return current;
+    if (command.type==='receiptEdit' && command.confirm && current.receipts.some(r=>r.id===command.receipt.id && r.status==='added')) return current;
+    return this.updatePantry(profileId, state => {
+      if (state.revision!==revision) throw new Error('Pantry changed in the background. Your edits are retained; review and try saving again.');
+      return applyPantryCommand(state, command, this.snapshot().recipes);
+    });
   }
   saveProfile(profile: Profile) {
     this.transaction(() => {
@@ -159,13 +182,14 @@ export class Store {
   saveJob(job: ImportJob) { this.assertProfile(job.profileId); job.updatedAt = new Date().toISOString(); this.transaction(() => this.putJobRaw(job)); }
   cacheFood(id: number, data: string) { this.transaction(() => this.db.run('INSERT OR REPLACE INTO food_cache VALUES (?, ?)', [id, data])); }
   cachedFood(id: number) { return this.rows('SELECT data FROM food_cache WHERE id=?', [id])[0]?.data as string | undefined; }
-  restoreData(data: { profiles: Profile[]; recipes: Recipe[]; collections: Collection[]; groups: TagGroup[]; tags: Tag[]; media: { asset: Asset; profileId: string }[] }) {
+  restoreData(data: { profiles: Profile[]; recipes: Recipe[]; collections: Collection[]; groups: TagGroup[]; tags: Tag[]; media: { asset: Asset; profileId: string }[]; pantries?: Pantry[] }) {
     this.transaction(() => {
       for (const p of data.profiles) this.db.run('INSERT INTO profiles VALUES (?, ?, ?)', [p.id, p.name, JSON.stringify(p)]);
       for (const g of data.groups) this.db.run('INSERT INTO tag_groups VALUES (?, ?, ?, ?)', [g.id, g.profileId, g.name, normalize(g.name)]);
       for (const t of data.tags) this.db.run('INSERT INTO tags VALUES (?, ?, ?, ?, ?, ?)', [t.id, t.profileId, t.groupId, t.name, normalize(t.name), t.color]);
       for (const c of data.collections) this.db.run('INSERT INTO collections VALUES (?, ?, ?, ?, ?)', [c.id, c.profileId, c.name, normalize(c.name), JSON.stringify(c)]);
       for (const { asset, profileId } of data.media) this.db.run('INSERT INTO assets VALUES (?, ?, ?)', [asset.id, profileId, JSON.stringify(asset)]);
+      for (const p of data.pantries ?? []) this.db.run('INSERT INTO pantry_state VALUES (?,?)',[p.profileId,JSON.stringify(pantrySchema.parse(p))]);
       for (const r of data.recipes) {
         this.db.run('INSERT INTO recipes VALUES (?, ?, ?, ?)', [r.id, r.profileId, JSON.stringify(r), fingerprint(r)]);
         for (const id of new Set(r.tagIds)) this.db.run('INSERT INTO recipe_tags VALUES (?, ?)', [r.id, id]);
@@ -174,6 +198,8 @@ export class Store {
     });
   }
   detachOriginalMedia(profileId: string, ids: string[]) {
+    const receiptAssets = new Set(this.pantry(profileId).receipts.map(r=>r.assetId));
+    if (ids.some(id=>receiptAssets.has(id))) throw new Error('Receipt evidence is retained with pantry records.');
     const removed = new Set(ids);
     this.transaction(() => {
       for (const row of this.rows('SELECT id,data FROM recipes WHERE profile_id=?', [profileId])) {
