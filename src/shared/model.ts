@@ -80,6 +80,8 @@ export const importSchema = z.object({
   assetIds: z.array(z.string().uuid()).max(20), useAI: z.boolean(),
   readImages: z.boolean().optional(),
   browserCapture: browserCaptureSchema.optional(),
+  // Collections the reviewed draft should join when it is opened and saved.
+  collectionIds: z.array(z.string().uuid()).max(100).optional(),
 });
 export type ImportRequest = z.infer<typeof importSchema>;
 export const settingsSchema = z.object({

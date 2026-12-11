@@ -41,7 +41,7 @@ describe('profile and browser import UI interactions', () => {
     expect((await api.snapshot()).profiles).toHaveLength(2);
   });
   it('reads a saved recipe through the file control, creates a draft, and opens all 17 ingredient rows', async () => {
-    await click(button('Import Recipe'));
+    await click(button('Add Recipe'));
     const input = document.querySelector<HTMLInputElement>('input[aria-label="Saved browser recipe file"]')!;
     const contents = JSON.stringify(savedBrowserRecipe()), file = new File([contents], 'kimchi.nibble-recipe.json', { type: 'application/json' });
     // jsdom's File lacks Blob.text; the browser supplies this standard method.
@@ -57,7 +57,7 @@ describe('profile and browser import UI interactions', () => {
     expect((await api.snapshot()).jobs[0].drafts[0].sourceNutrition).toBeNull();
   });
   it('shows the privacy notice and reports invalid files without enabling an empty import', async () => {
-    await click(button('Import Recipe')); await click(button('Privacy & import policy'));
+    await click(button('Add Recipe')); await click(button('Privacy & import policy'));
     expect(document.querySelector('dialog[aria-label="Browser import privacy"][open]')?.textContent).toContain('cookies');
     const dialogs = [...document.querySelectorAll('dialog')]; await click(dialogs[dialogs.length - 1].querySelector<HTMLButtonElement>('button[aria-label="Close dialog"]')!);
     const input = document.querySelector<HTMLInputElement>('input[aria-label="Saved browser recipe file"]')!, file = new File(['{}'], 'wrong.json');

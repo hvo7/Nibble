@@ -143,9 +143,9 @@ test('settings, profile rename and profile switching protect unsaved edits',asyn
   await click('Save recipe');await click(/Back to library/);await click(aria('Open profiles: Renamed kitchen'));await click(/Second kitchen/);assert.equal(document.querySelector('.recipe-card'),null);
 });
 test('cancel Add sources keeps revision and unrelated imports remain separate',async t=>{
-  const f=await fixture(t);await openDraft(f,f.recipe('Original'));await click('Add screenshots or text');const modal=document.querySelector('dialog[aria-label="A new recipe starts here"]');assert.ok(modal);assert.equal(f.store.snapshot().recipes[0].revision,1);
+  const f=await fixture(t);await openDraft(f,f.recipe('Original'));await click('Add screenshots or text');const modal=document.querySelector('dialog[aria-label="Add screenshots or text"]');assert.ok(modal);assert.equal(f.store.snapshot().recipes[0].revision,1);
   await click(modal.querySelector('[aria-label="Close dialog"]'));await change(aria('Recipe title'),'Original edited');await click('Save recipe');assert.equal(f.store.snapshot().recipes[0].revision,2);
-  await click(/Back to library/);await click('Import Recipe');await change(field('Caption, ingredients, or instructions'),'Unrelated recipe');await click('Create recipe draft');assert.equal(document.querySelector('.history-supplement'),null);
+  await click(/Back to library/);await click('Add Recipe');await change(field('Caption, ingredients, or instructions'),'Unrelated recipe');await click('Create recipe draft');assert.equal(document.querySelector('.history-supplement'),null);
 });
 test('manual ingredients, instructions, scale, notes and Cook controls',async t=>{
   const f=await fixture(t);await f.mount();await click('Write a recipe');await change(aria('Recipe title'),'Manual soup');await click('Add ingredient');await change(aria('Ingredient 1'),'200 g carrots');await click(/Add (step|instruction)/);await change(aria('Step 1'),'Cook the carrots.');
@@ -401,4 +401,28 @@ test('Receipt paste stays in Pantry, upload failure retries, and review can be r
 test('Freshness filters and chunked pantry lists retain all batches',async t=>{
  const f=await fixture(t);f.store.updatePantry(f.profile.id,p=>({...p,items:Array.from({length:60},(_,i)=>({...newStock('Ingredient '+i),amount:1,labelDate:i===0?'2020-01-01':null}))}));await f.mount();await click('Pantry');assert.equal(document.querySelectorAll('.stock-card').length,48);await click(/Show more ingredients/);assert.equal(document.querySelectorAll('.stock-card').length,60);
  await change(aria('Freshness filter'),'due');assert.equal(document.querySelectorAll('.stock-card').length,1);assert.match(document.querySelector('.stock-card').textContent,/Ingredient 0/);await change(aria('Freshness filter'),'unknown');assert.equal(document.querySelectorAll('.stock-card').length,48);assert.equal(f.store.pantry(f.profile.id).items.length,60);
+});
+test('Collections: click several recipes and add them in one step',async t=>{
+  const f=await fixture(t),c={id:uid(),profileId:f.profile.id,name:'Weeknight',favorite:false,coverId:null};f.store.saveCollection(c);
+  for(const title of ['Alpha soup','Beta stew','Gamma salad'])f.store.saveRecipe(f.recipe(title));
+  await f.mount();await click('Collections');await click(aria('Add recipes to Weeknight'));
+  await click(aria('Select Alpha soup'));await click(aria('Select Beta stew'));assert.equal(aria('Select Alpha soup').getAttribute('aria-pressed'),'true');
+  await click(aria('Select Beta stew'));await click(aria('Select Gamma salad'));await click('Add 2 recipes');
+  const inIt=f.store.snapshot().recipes.filter(r=>r.collectionIds.includes(c.id)).map(r=>r.title).sort();assert.deepEqual(inIt,['Alpha soup','Gamma salad']);
+  assert.match(document.body.textContent,/2 recipes added to Weeknight/);assert.match(document.body.textContent,/2 recipes/);
+  await click(aria('Add recipes to Weeknight'));await click('Select all');await click('Add 1 recipe');assert.equal(f.store.snapshot().recipes.filter(r=>r.collectionIds.includes(c.id)).length,3);
+});
+test('Collections: import into a collection keeps it on the saved draft',async t=>{
+  const f=await fixture(t),c={id:uid(),profileId:f.profile.id,name:'Soups',favorite:false,coverId:null};f.store.saveCollection(c);
+  await f.mount();await click('Collections');await click(aria('Import into Soups'));assert.ok(document.querySelector('dialog[aria-label="Add a recipe to Soups"]'));
+  await change(field('Caption, ingredients, or instructions'),'Collection soup');await click(/Create recipe draft/);
+  assert.deepEqual(f.calls.find(x=>x[0]==='startImport')[1].collectionIds,[c.id]);
+  await click('Review recipe');await click('Save recipe');const saved=f.store.snapshot().recipes.find(r=>r.title==='Collection soup');assert.deepEqual(saved.collectionIds,[c.id]);
+});
+test('Add Recipe offers writing from scratch, and writing inside a collection files it there',async t=>{
+  const f=await fixture(t),c={id:uid(),profileId:f.profile.id,name:'Desserts',favorite:false,coverId:null};f.store.saveCollection(c);
+  await f.mount();await click('Add Recipe');assert.ok(document.querySelector('dialog[aria-label="Add a recipe"]'));await click(/Write a new recipe/);
+  assert.equal(document.querySelector('dialog[open]'),null);await change(aria('Recipe title'),'Plain toast');await click('Save recipe');assert.deepEqual(f.store.snapshot().recipes.find(r=>r.title==='Plain toast').collectionIds,[]);
+  await click(/Back to library/);await click('Collections');await click(aria('Import into Desserts'));await click(/Write a new recipe/);await change(aria('Recipe title'),'Lemon tart');await click('Save recipe');
+  assert.deepEqual(f.store.snapshot().recipes.find(r=>r.title==='Lemon tart').collectionIds,[c.id]);
 });

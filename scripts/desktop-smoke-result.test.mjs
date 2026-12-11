@@ -17,7 +17,7 @@ test('the actual production page title and rendered onboarding pass', async () =
 });
 
 test('home content and original short title remain recognized', () => {
-  assert.equal(renderedApplication(result({ title: 'Nibble', text: 'Welcome to your kitchen\nImport Recipe' })), true);
+  assert.equal(renderedApplication(result({ title: 'Nibble', text: 'Welcome to your kitchen\nAdd Recipe' })), true);
 });
 
 test('empty, malformed, error and partially rendered pages never pass', () => {
