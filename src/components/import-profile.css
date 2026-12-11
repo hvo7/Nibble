@@ -6,3 +6,5 @@
 .picker-item.selected{border-color:var(--green);box-shadow:0 0 0 2px #173f2a33}.picker-check{position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:50%;border:2px solid white;background:#173f2a55;display:grid;place-items:center;color:white}.picker-item.selected .picker-check{background:var(--green)}
 .picker-item:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 @media(max-width:650px){.write-choice{flex-direction:column;align-items:stretch}.picker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.collection-picker-panel{padding:24px 26px;margin-top:4px}.collection-picker-panel h2{margin:6px 0 4px}.collection-picker-panel .picker-grid{max-height:none}
+.recipe-tag-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px}.recipe-tag-row .chip{display:inline-flex;align-items:center;gap:4px}.chip-remove{border:0;background:transparent;color:inherit;padding:0 2px;font-size:13px;line-height:1;cursor:pointer}

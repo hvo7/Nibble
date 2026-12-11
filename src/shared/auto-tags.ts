@@ -42,7 +42,7 @@ const rules: Rule[] = [
   { tag: 'Mexican', title: w('mexican|tacos?|burritos?|enchiladas?|quesadillas?|guacamole|salsa|tamales?|pozole|carnitas|birria|fajitas?|elote|churros?|tostadas?|mole'), text: w('mexican') },
   { tag: 'Korean', title: w('korean|kimchi|bulgogi|bibimbap|jjigae|japchae|galbi|tteokbokki|kimbap|gochujang|doenjang|bossam|dakgalbi|sundubu'), ingredients: w('gochujang|gochugaru|doenjang|kimchi'), text: w('korean') },
   { tag: 'Japanese', title: w('japanese|ramen|sushi|teriyaki|udon|soba|katsu|tempura|miso|onigiri|okonomiyaki|yakitori|donburi|gyudon|karaage|matcha|mochi'), ingredients: w('mirin|dashi|bonito|nori|miso'), text: w('japanese') },
-  { tag: 'Chinese', title: w('chinese|kung pao|lo mein|chow mein|mapo|char siu|dan dan|wontons?|dumplings?|bao|fried rice|general tso|sichuan|szechuan|cantonese|congee|xiao long bao|chow fun'), ingredients: w('shaoxing|doubanjiang|sichuan pepper(?:corns)?|five[- ]spice|hoisin'), text: w('chinese') },
+  { tag: 'Chinese', title: w('chinese|kung pao|lo mein|chow mein|mapo|char siu|dan dan|wontons?|dumplings?|bao|general tso|sichuan|szechuan|cantonese|congee|xiao long bao|chow fun'), ingredients: w('shaoxing|doubanjiang|sichuan pepper(?:corns)?|five[- ]spice|hoisin'), text: w('chinese') },
   { tag: 'Indian', title: w('indian|curry|tikka|masala|dal|daal|dhal|paneer|biryani|naan|tandoori|chana|korma|vindaloo|samosas?|pakoras?|raita|chutney|saag|aloo'), ingredients: w('garam masala|paneer|ghee|curry leaves|asafoetida|hing|amchur|kasuri methi'), text: w('indian') },
   { tag: 'Vietnamese', title: w('vietnamese|pho|banh mi|bun cha|bun bo|goi cuon|nuoc cham|com tam|banh xeo'), text: w('vietnamese') },
   // Cooking method (strong signals first; Baked/Roasted/Stovetop are fallbacks below)

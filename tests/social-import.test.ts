@@ -62,7 +62,6 @@ describe('TikTok, Instagram Reel and YouTube Short links', () => {
     expect(draft.coverId).toBeTruthy(); expect(store.asset(draft.coverId!).mime).toBe('image/png');
     // Food tags come from the caption, title and ingredients, offline, and stay editable before saving.
     expect(store.snapshot().tags.filter(tag => draft.tagIds.includes(tag.id)).map(tag => tag.name)).toEqual(expect.arrayContaining(['Pasta', 'Dinner', 'Quick & Easy', 'Vegetarian', 'Main Course']));
-    expect(draft.warnings.some(warning => warning.startsWith('Tags added automatically:'))).toBe(true);
     expect(fetchPublic).not.toHaveBeenCalled();
     expect(calls.find(call => call.executable === 'yt-dlp')!.args.slice(-1)[0]).toBe('https://www.tiktok.com/@chef.min/video/7351234567890123456');
     // Same save path as every other recipe: review, confirm, save, reopen.

@@ -184,6 +184,7 @@ export class ImportService {
       if (request.browserCapture) {
         stage('Reading your saved browser recipe');
         const extracted = extractBrowserCapture(request.browserCapture, request.profileId);
+        tagHints += `\n${schemaTagHints(request.browserCapture.html)}`;
         recipes = extracted.recipes; evidence.push(extracted.evidence);
         job.drafts = singleImportDraft(recipes, importTitleHint(job)); this.store.saveJob(job); this.notify();
       } else if (social) {
@@ -346,8 +347,7 @@ export class ImportService {
       const profileTags = this.store.snapshot().tags.filter(tag => tag.profileId === job.profileId);
       job.drafts = job.drafts.map(draft => {
         const tagIds = autoTagIds(draft, profileTags, tagHints);
-        const added = profileTags.filter(tag => tagIds.includes(tag.id) && !draft.tagIds.includes(tag.id)).map(tag => tag.name);
-        return added.length ? { ...draft, tagIds, warnings: [...draft.warnings, `Tags added automatically: ${added.join(', ')}. Change them under Organize before saving.`] } : draft;
+        return { ...draft, tagIds };
       });
       job.status = 'review';
       job.stage = job.drafts.some(recipe => recipe.ingredients.length) ? `${job.drafts[0].ingredients.length} ingredients extracted · review recipe` : 'No ingredients extracted · source needs attention';

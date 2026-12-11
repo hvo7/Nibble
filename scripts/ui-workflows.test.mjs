@@ -426,3 +426,14 @@ test('Add Recipe offers writing from scratch, and writing inside a collection fi
   await click(/Back to library/);await click('Collections');await click(aria('Import into Desserts'));await click(/Write a new recipe/);await change(aria('Recipe title'),'Lemon tart');await click('Save recipe');
   assert.deepEqual(f.store.snapshot().recipes.find(r=>r.title==='Lemon tart').collectionIds,[c.id]);
 });
+test('An empty collection shows saved recipes in the middle to multi-select and add',async t=>{
+  const f=await fixture(t),c=f.store.snapshot().collections.find(x=>x.name==='Weeknight Dinners');assert.ok(c);
+  for(const title of ['Tofu bowl','Fried rice','Old soup'])f.store.saveRecipe(f.recipe(title));
+  await f.mount();await click('Collections');await click(button(/Weeknight Dinners/,document.querySelector('.collections-grid')));
+  const panel=document.querySelector('.collection-picker-panel');assert.ok(panel,'inline picker shown');assert.match(document.body.textContent,/Pick recipes for Weeknight Dinners/);
+  assert.equal([...document.querySelectorAll('button')].some(b=>/Import your first recipe/.test(b.textContent)),false);
+  await click(aria('Select Tofu bowl'));await click(aria('Select Fried rice'));await click('Add 2 recipes');
+  assert.deepEqual(f.store.snapshot().recipes.filter(r=>r.collectionIds.includes(c.id)).map(r=>r.title).sort(),['Fried rice','Tofu bowl']);
+  assert.equal(document.querySelector('.collection-picker-panel'),null);assert.ok(button('Tofu bowl'));assert.ok(button('Fried rice'));assert.equal([...document.querySelectorAll('.card-title')].some(b=>b.textContent==='Old soup'),false);
+  await click('Add existing recipes');await click(aria('Select Old soup'));await click('Add 1 recipe');assert.equal(f.store.snapshot().recipes.filter(r=>r.collectionIds.includes(c.id)).length,3);
+});
