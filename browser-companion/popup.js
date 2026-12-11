@@ -4373,7 +4373,9 @@ var importSchema = external_exports.object({
   assetIds: external_exports.array(external_exports.string().uuid()).max(20),
   useAI: external_exports.boolean(),
   readImages: external_exports.boolean().optional(),
-  browserCapture: browserCaptureSchema.optional()
+  browserCapture: browserCaptureSchema.optional(),
+  // Collections the reviewed draft should join when it is opened and saved.
+  collectionIds: external_exports.array(external_exports.string().uuid()).max(100).optional()
 });
 var settingsSchema = external_exports.object({
   model: external_exports.string().max(200),

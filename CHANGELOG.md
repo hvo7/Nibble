@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased (staging)
+## 1.2.0 - December 11, 2026
 
 - **Add Recipe:** the sidebar button (was Import Recipe) now offers writing a new recipe alongside every import option.
 - **Collections:** click recipes to select several at once and add them in one step, or import or write a new recipe straight into a collection.
-- **Automatic food tags:** every import is tagged offline from its title, ingredients, steps, video caption and hashtags, and the website's own cuisine and category labels. Tags are picked from your existing tags, appear in the review draft, and can be changed before saving.
+- **Automatic food tags:** every import is tagged offline from its title, ingredients, steps, video caption and hashtags, and the website's own cuisine and category labels. Tags are picked from your existing tags, appear in the review draft, and can be changed before saving. See [Collections and automatic tags](docs/COLLECTIONS_AND_TAGS.md).
+- Recipe drafts show their tags under the title, with a remove button on each.
+- An empty collection shows your saved recipes in the middle of the page to pick from.
 
 ## 1.1.0 - December 11, 2026
 

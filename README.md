@@ -1,4 +1,4 @@
-# Nibble 1.1.0
+# Nibble 1.2.0
 
 **Save the inspiration. Cook the recipe.**
 
@@ -54,7 +54,7 @@ Recipes, photos and pantry data are stored locally. Website imports contact only
 
 ## More
 
-[Changelog](CHANGELOG.md) · [Setup](docs/SETUP.md) · [Pantry](docs/PANTRY.md) · [Browser imports](docs/BROWSER_IMPORT.md) · [Website imports](docs/WEBSITE_IMPORT.md) · [Cover photos](docs/RECIPE_COVER_PHOTOS.md) · [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Architecture](docs/ARCHITECTURE.md) · [Packaging](docs/PACKAGING.md) · [Licenses](docs/LICENSES.md)
+[Changelog](CHANGELOG.md) · [Setup](docs/SETUP.md) · [Pantry](docs/PANTRY.md) · [Collections and tags](docs/COLLECTIONS_AND_TAGS.md) · [Browser imports](docs/BROWSER_IMPORT.md) · [Website imports](docs/WEBSITE_IMPORT.md) · [Cover photos](docs/RECIPE_COVER_PHOTOS.md) · [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Architecture](docs/ARCHITECTURE.md) · [Packaging](docs/PACKAGING.md) · [Licenses](docs/LICENSES.md)
 
 ## License
 
