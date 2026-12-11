@@ -167,7 +167,7 @@ export class ImportService {
       partial.sourceUrl = job.request.url; job.drafts = [partial]; this.store.saveJob(job); this.notify();
     };
     const social = job.request.browserCapture ? null : socialVideoLink(job.request.url);
-    let tagHints = '', pageCaption: PageCaption | null = null, download: SocialDownload | null = null, creator = '', linkedPage = '', videoFile: string | null = null, videoDuration: number | null = null;
+    let tagHints = '', downloadProblem = '', pageCaption: PageCaption | null = null, download: SocialDownload | null = null, creator = '', linkedPage = '', videoFile: string | null = null, videoDuration: number | null = null;
     const importWebsite = async (url: string, explain: boolean) => {
       stage('Reading recipe webpage');
       try {
@@ -192,7 +192,7 @@ export class ImportService {
       } else if (social) {
         const wantVideo = readImages || settings.videoEnabled;
         // With FFmpeg, yt-dlp can merge a sharper video stream for on-screen text.
-        let merge = false, downloadProblem = '';
+        let merge = false;
         if (wantVideo) { try { await run(settings.ffmpegPath, ['-version'], signal, 10000); merge = true; } catch { signal.throwIfAborted(); } }
         stage(`Downloading the ${social.platform} video`);
         try { download = await downloadSocialVideo(run, settings, social, path.join(tempDir, 'social'), { video: wantVideo, merge }, signal); }
@@ -238,9 +238,6 @@ export class ImportService {
             creator = pageCaption.creator; tagHints = pageCaption.caption;
             evidence.push({ id: randomUUID(), kind: 'text', label: `${social.platform} caption${creator ? ' · ' + creator : ''} (from the public post)`, text: caption, assetId: null });
             persistEvidence();
-            notes.push(downloadProblem.startsWith('yt-dlp is not installed')
-              ? `This recipe was read from the post's caption. To also read what is said and shown in the video, install yt-dlp (Settings → Recipe videos from links).`
-              : `This recipe was read from the post's caption; the video itself was not read. ${downloadProblem}`);
           } else { pageCaption = null; if (downloadProblem) notes.push(downloadProblem); }
         }
       } else if (request.url.trim()) await importWebsite(request.url, true);
@@ -285,6 +282,16 @@ export class ImportService {
         }
       } else if (request.assetIds.length || request.text.trim()) notes.push('Website fields were preserved. Review the additional evidence for corrections.');
       const platform = social?.platform ?? (/(?:instagram\.com)/i.test(request.url) ? 'Instagram' : /(?:tiktok\.com)/i.test(request.url) ? 'TikTok' : request.url ? 'Website' : request.assetIds.length ? 'Upload' : 'Text');
+      if (pageCaption) {
+        const missing = downloadProblem.startsWith('yt-dlp is not installed');
+        const next = missing ? 'install yt-dlp (Settings → Recipe videos from links)' : '';
+        if (recipes.some(recipe => recipe.ingredients.length)) notes.push(missing
+          ? `This recipe was read from the post's caption. To also read what is said and shown in the video, ${next}.`
+          : `This recipe was read from the post's caption; the video itself was not read. ${downloadProblem}`);
+        else notes.push(missing
+          ? `The post's caption has no ingredient list, and the video itself was not read. To read what is said and shown in the video, ${next}, or paste the recipe text.`
+          : `The post's caption has no ingredient list, and the video itself was not read. ${downloadProblem}`);
+      }
       if (linkedPage) notes.push(`Ingredients and steps came from the recipe page linked in the caption: ${linkedPage}`);
       for (const recipe of recipes) {
         if (social) {

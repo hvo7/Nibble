@@ -54,6 +54,17 @@ Paste the link to an individual video in **New recipe**. Nibble uses the free, o
 
 Ingredients come from the most reliable single source (caption, then on-screen text, then speech) rather than being mixed. Missing steps are filled from the next source. Foods mentioned in the video but missing from the list are flagged in the review notes. Anything taken from speech is marked as a suggestion and shows what was heard and when. The platform thumbnail (or a frame) becomes the cover. The downloaded video is kept with your other original media unless you remove originals in Settings.
 
+### When yt-dlp is missing or the download fails
+
+Added in 1.2.1. Nibble still opens the post's public page and reads the **caption** from it, so recipes written in the caption of an Instagram post or Reel (or a TikTok) import without any extra tools:
+
+- The caption is parsed like pasted text. Ingredients, steps, the dish name and automatic food tags come from it.
+- Viewer comments, like counts and "More posts" sections are never used.
+- The creator is filled in, and the post's picture becomes the cover when the page provides one.
+- The review notes say the recipe came from the caption and that the video itself was not read.
+- If the caption has no ingredient list (for example "recipe in my cookbook"), the draft is left empty and the note says so. Install yt-dlp to read what is said and shown in the video, or paste the recipe text.
+- Private posts and posts that Instagram only shows after signing in cannot be read this way.
+
 Install the tools once in PowerShell, then restart Nibble and choose **Check tools** in Settings:
 
 ```powershell

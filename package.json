@@ -1,6 +1,6 @@
 {
   "name": "nibble",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Save the inspiration. Cook the recipe. A local-first desktop recipe library.",
   "author": "Nibble contributors",
@@ -59,7 +59,7 @@
     "productName": "Nibble",
     "electronDist": "node_modules/electron/dist",
     "directories": {
-      "output": "release/1.2.0",
+      "output": "release/1.2.1",
       "buildResources": "assets"
     },
     "files": [

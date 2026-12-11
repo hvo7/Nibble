@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.2.1 - December 11, 2026
 
-- Instagram and TikTok links now read the recipe from the post's caption when yt-dlp is not installed or cannot download the video. Viewer comments are left out, and the post's picture becomes the cover.
-- Bulleted ingredient lines such as "- Diced cooked shrimp" are no longer merged into the line above.
+- **Instagram and TikTok without yt-dlp:** when yt-dlp is not installed or cannot download the video, Nibble now reads the recipe from the post's public caption. Viewer comments are left out, the creator is filled in, and the post's picture becomes the cover. If the caption has no ingredient list, the draft says so. See [Setup](docs/SETUP.md#when-yt-dlp-is-missing-or-the-download-fails).
+- **Fix:** bulleted ingredient lines such as "- Diced cooked shrimp" are no longer merged into the line above.
 
 ## 1.2.0 - December 11, 2026
 

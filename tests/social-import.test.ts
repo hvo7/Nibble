@@ -138,6 +138,27 @@ describe('TikTok, Instagram Reel and YouTube Short links', () => {
     const page = ['cook.bob', 'Verified', '•', 'Follow', 'More options', 'cook.bob', 'Verified Edited • 2w THAI RED NOODLE SOUP', 'A broth built to warm you up.', '#soup', 'some.viewer 1w', 'Where is the recipe?', 'Reply', 'Like 4.5K'].join('\n');
     expect(socialCaptionFromPage('', page)).toEqual({ caption: 'THAI RED NOODLE SOUP\nA broth built to warm you up.\n#soup', creator: '@cook.bob', image: '' });
   });
+  it('imports reel links with tracking parameters and never uses viewer comments as the recipe', async () => {
+    const body = (lines: string[]) => `<html><body>${lines.map(line => `<div>${line}</div>`).join('')}</body></html>`;
+    const post = ['cook.bob', 'Follow', 'More options', 'cook.bob 3d Garlic butter noodles', 'Ingredients', '- 200 g noodles', '- 3 tbsp butter', '- 4 cloves garlic', 'Instructions', '1. Boil the noodles.', '2. Toss with garlic butter.', '#noodles',
+      'some.viewer 1d', 'I added 2 cups of cream and 500 g bacon', 'Reply', 'other.viewer 2d', '1. Mix in 1 tbsp sugar first', 'Reply', 'Like 1.2K', 'Log in to like or comment.', 'More posts from cook.bob'];
+    for (const url of ['https://www.instagram.com/reel/C9xYz_AbCdE/?igsh=MWQ1ZGUx&utm_source=ig_web_copy_link', 'https://instagram.com/reels/C9xYz_AbCdE', 'https://www.instagram.com/cook.bob/reel/C9xYz_AbCdE/', 'https://www.instagram.com/p/C9xYz_AbCdE/?img_index=1']) {
+      vi.mocked(fetchPublic).mockResolvedValue({ url, body: body(post), contentType: 'text/html' } as never);
+      const draft = (await finished(service.start({ profileId, url, text: '', assetIds: [], useAI: false, readImages: false }))).drafts[0];
+      expect(draft.platform, url).toBe('Instagram'); expect(draft.creator).toBe('@cook.bob'); expect(draft.title).toBe('Garlic butter noodles');
+      expect(draft.ingredients.map(item => item.original)).toEqual(['200 g noodles', '3 tbsp butter', '4 cloves garlic']);
+      expect(draft.steps.map(step => step.text)).toEqual(['Boil the noodles.', 'Toss with garlic butter.']);
+      expect(JSON.stringify({ ...draft, evidence: draft.evidence.filter(item => item.kind === 'text') })).not.toMatch(/cream|bacon|sugar|some\.viewer/);
+    }
+  });
+  it('says so when the caption has no recipe instead of inventing one', async () => {
+    const page = ['cook.bob', 'Verified', 'Follow', 'cook.bob', 'Verified Edited • 2w THAI RED NOODLE SOUP', 'A broth built to warm you up. Recipe in my cookbook.', '#soup', 'some.viewer 1w', 'I used 2 cups coconut milk and 1 tbsp curry paste', 'Reply', 'Like 4.5K'];
+    vi.mocked(fetchPublic).mockResolvedValue({ url: 'https://www.instagram.com/reel/C9xYz_AbCdE/', body: `<html><body>${page.map(line => `<div>${line}</div>`).join('')}</body></html>`, contentType: 'text/html' } as never);
+    const draft = (await finished(service.start({ profileId, url: 'https://www.instagram.com/reel/C9xYz_AbCdE/', text: '', assetIds: [], useAI: false, readImages: false }))).drafts[0];
+    expect(draft.ingredients).toHaveLength(0); expect(draft.steps).toHaveLength(0);
+    expect(draft.warnings.some(warning => warning.startsWith("The post's caption has no ingredient list"))).toBe(true);
+    expect(draft.warnings.some(warning => warning.startsWith('This recipe was read'))).toBe(false);
+  });
   it('keeps the yt-dlp explanation when the public page shows no caption', async () => {
     vi.mocked(fetchPublic).mockResolvedValue({ url: 'https://www.instagram.com/reel/C9xYz_AbCdE/', body: '<html><body><div>Log in</div><div>Sign up</div></body></html>', contentType: 'text/html' } as never);
     const job = await finished(service.start({ profileId, url: 'https://www.instagram.com/reel/C9xYz_AbCdE/', text: '', assetIds: [], useAI: false, readImages: false }));
