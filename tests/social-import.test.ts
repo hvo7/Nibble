@@ -60,6 +60,9 @@ describe('TikTok, Instagram Reel and YouTube Short links', () => {
     expect(draft.steps.map(step => step.text)).toEqual(['Boil the spaghetti.', 'Melt the butter and cook the garlic for 1 minute.', 'Toss with pepper flakes and parmesan.']);
     expect(draft.evidence.map(item => [item.kind, item.label])).toEqual([['text', 'TikTok caption · @chef.min'], ['transcript', 'TikTok captions (eng-US)'], ['image', 'Cover from the TikTok video']]);
     expect(draft.coverId).toBeTruthy(); expect(store.asset(draft.coverId!).mime).toBe('image/png');
+    // Food tags come from the caption, title and ingredients, offline, and stay editable before saving.
+    expect(store.snapshot().tags.filter(tag => draft.tagIds.includes(tag.id)).map(tag => tag.name)).toEqual(expect.arrayContaining(['Pasta', 'Dinner', 'Quick & Easy', 'Vegetarian', 'Main Course']));
+    expect(draft.warnings.some(warning => warning.startsWith('Tags added automatically:'))).toBe(true);
     expect(fetchPublic).not.toHaveBeenCalled();
     expect(calls.find(call => call.executable === 'yt-dlp')!.args.slice(-1)[0]).toBe('https://www.tiktok.com/@chef.min/video/7351234567890123456');
     // Same save path as every other recipe: review, confirm, save, reopen.

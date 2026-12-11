@@ -67,7 +67,7 @@ export function reviewWarnings(recipe: Recipe): string[] {
 export type NutritionResult = { totals: Macros; perServing: Macros | null; partial: boolean; excluded: string[]; matched: number };
 /** Recompute editable-field warnings so resolved imports do not keep stale missing-data notices. */
 export function reviewMessages(recipe: Recipe): string[] {
-  const dynamic = /^(Confirm servings before|No ingredients found\.|No instructions found\.|Some ingredient amounts are unknown|Repeated ingredients have differing amounts)/;
+  const dynamic = /^(Confirm servings before|No ingredients found\.|No instructions found\.|Some ingredient amounts are unknown|Repeated ingredients have differing amounts|Tags added automatically:)/;
   const retained = recipe.warnings.filter(warning => !dynamic.test(warning) && !(warning.startsWith('Published nutrition has no clear basis.') && recipe.sourceNutrition?.basis !== 'unknown'));
   return [...new Set([...retained, ...reviewWarnings(recipe)])];
 }

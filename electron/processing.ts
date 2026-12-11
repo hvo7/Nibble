@@ -23,6 +23,7 @@ import { extractWebsite, organizeLocal } from './extraction';
 import { localOcrOptions } from './ocr-model';
 import { extractBrowserCapture } from './browser-capture';
 import { browserCoverForRecipe } from '../src/shared/browser-capture';
+import { autoTagIds, schemaTagHints } from '../src/shared/auto-tags';
 
 /** Spawn executable + argv directly; user content never becomes a shell command. */
 export function runTool(executable: string, args: string[], signal?: AbortSignal, timeout = 120000): Promise<string> {
@@ -166,12 +167,13 @@ export class ImportService {
       partial.sourceUrl = job.request.url; job.drafts = [partial]; this.store.saveJob(job); this.notify();
     };
     const social = job.request.browserCapture ? null : socialVideoLink(job.request.url);
-    let download: SocialDownload | null = null, creator = '', linkedPage = '', videoFile: string | null = null, videoDuration: number | null = null;
+    let tagHints = '', download: SocialDownload | null = null, creator = '', linkedPage = '', videoFile: string | null = null, videoDuration: number | null = null;
     const importWebsite = async (url: string, explain: boolean) => {
       stage('Reading recipe webpage');
       try {
         const page = await fetchPublic(url, signal);
         const extracted = extractWebsite(page.body, page.url, job.profileId);
+        tagHints += `\n${schemaTagHints(page.body)}`;
         recipes = extracted.recipes; websiteImages = extracted.images; evidence.push(extracted.evidence);
         persistEvidence();
       } catch (error) { signal.throwIfAborted(); if (explain) notes.push(`Can't import this link? Use Import from browser to read a page you opened, add screenshots of the ingredients and instructions, or upload the video. ${error instanceof Error ? error.message : ''}`); }
@@ -196,6 +198,7 @@ export class ImportService {
           const { info } = download;
           if (download.problem) notes.push(download.problem);
           creator = social.platform === 'TikTok' && info.uploader ? '@' + info.uploader.replace(/^@/, '') : info.channel || info.uploader || info.creator || '';
+          tagHints = `${info.title ?? ''}\n${info.description ?? ''}`;
           const caption = cleanCaption(info.description ?? '');
           const captionEvidence: Evidence | null = caption ? { id: randomUUID(), kind: 'text', label: `${social.platform} caption${creator ? ' · ' + creator : ''}`, text: caption, assetId: null } : null;
           if (captionEvidence) evidence.push(captionEvidence);
@@ -338,7 +341,15 @@ export class ImportService {
         }
         if (!draft.coverId && candidates.length) draft.warnings.push('The video cover could not be saved. ' + [...new Set(failures)].join(' ') + ' Choose a cover photo in Edit recipe.');
       }
-      signal.throwIfAborted(); job.status = 'review';
+      signal.throwIfAborted();
+      stage('Adding food tags');
+      const profileTags = this.store.snapshot().tags.filter(tag => tag.profileId === job.profileId);
+      job.drafts = job.drafts.map(draft => {
+        const tagIds = autoTagIds(draft, profileTags, tagHints);
+        const added = profileTags.filter(tag => tagIds.includes(tag.id) && !draft.tagIds.includes(tag.id)).map(tag => tag.name);
+        return added.length ? { ...draft, tagIds, warnings: [...draft.warnings, `Tags added automatically: ${added.join(', ')}. Change them under Organize before saving.`] } : draft;
+      });
+      job.status = 'review';
       job.stage = job.drafts.some(recipe => recipe.ingredients.length) ? `${job.drafts[0].ingredients.length} ingredients extracted · review recipe` : 'No ingredients extracted · source needs attention';
     } catch (error) {
       job.status = signal.aborted ? 'canceled' : 'failed';
