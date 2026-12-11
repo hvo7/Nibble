@@ -83,7 +83,7 @@ export function parseRecipeSources(evidence: Evidence[], profileId: string): Rec
       if (inlineList.length > 1) { lines.splice(index + 1, 0, ...inlineList.slice(1).map(value => ({ ...line, text: value }))); line.text = inlineList[0]; }
       if (text.endsWith(':') && !quantity.test(text)) { flush(); group = text.slice(0, -1); continue; }
       const previous = pending && parseIngredient(pending.line.text);
-      const continuation = pending && pending.line.evidenceId === line.evidenceId && !looksIngredient(text) && (
+      const continuation = pending && pending.line.evidenceId === line.evidenceId && line.text.trim() === text && !looksIngredient(text) && (
         !previous?.name || /\b(?:extra virgin|all purpose|freshly|finely|roughly|ground|chopped|low sodium|unsalted|boneless|skinless)$/i.test(pending.line.text) ||
         /^(?:[,()]|and\b|or\b|divided\b|chopped\b|diced\b|sliced\b|drained\b|rinsed\b|optional\b|for serving\b|to taste\b)/i.test(text)
       );

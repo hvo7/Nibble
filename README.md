@@ -1,4 +1,4 @@
-# Nibble 1.2.0
+# Nibble 1.2.1
 
 **Save the inspiration. Cook the recipe.**
 

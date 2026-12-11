@@ -9,8 +9,8 @@ import { blankRecipe, type Evidence, type ImportJob, type ImportRequest } from '
 import { dedupeEvidenceTexts } from '../src/shared/recipe';
 import { parseRecipeSources } from '../src/shared/text-parser';
 import { assembleImportRecipe } from '../src/shared/video-recipe';
-import { cleanCaption, frameSamplingPlan, mergeOverlayReadings, parseSubtitles, recipeLinksFromCaption, socialRecipeTitle, socialVideoLink, transcriptEvidence, type FrameReading } from '../src/shared/social-video';
-import { downloadSocialVideo, socialDownloadFailure, type SocialDownload, type ToolRunner } from './social-video';
+import { captionDishName, cleanCaption, frameSamplingPlan, mergeOverlayReadings, parseSubtitles, recipeLinksFromCaption, socialRecipeTitle, socialVideoLink, transcriptEvidence, type FrameReading } from '../src/shared/social-video';
+import { downloadSocialVideo, socialCaptionFromPage, socialDownloadFailure, type PageCaption, type SocialDownload, type ToolRunner } from './social-video';
 import { extractCoverFrame, extractOverlayFrames, probeDuration } from './video';
 import { singleImportDraft, importTitleHint } from '../src/shared/import-draft';
 import { recognizeRecipeImage, withAbort, ocrScale, ocrCrop, readFocusedRegion, type ReadOcrRegion } from '../src/shared/ocr-result';
@@ -167,7 +167,7 @@ export class ImportService {
       partial.sourceUrl = job.request.url; job.drafts = [partial]; this.store.saveJob(job); this.notify();
     };
     const social = job.request.browserCapture ? null : socialVideoLink(job.request.url);
-    let tagHints = '', download: SocialDownload | null = null, creator = '', linkedPage = '', videoFile: string | null = null, videoDuration: number | null = null;
+    let tagHints = '', downloadProblem = '', pageCaption: PageCaption | null = null, download: SocialDownload | null = null, creator = '', linkedPage = '', videoFile: string | null = null, videoDuration: number | null = null;
     const importWebsite = async (url: string, explain: boolean) => {
       stage('Reading recipe webpage');
       try {
@@ -176,7 +176,9 @@ export class ImportService {
         tagHints += `\n${schemaTagHints(page.body)}`;
         recipes = extracted.recipes; websiteImages = extracted.images; evidence.push(extracted.evidence);
         persistEvidence();
+        return { body: page.body, text: extracted.evidence.text };
       } catch (error) { signal.throwIfAborted(); if (explain) notes.push(`Can't import this link? Use Import from browser to read a page you opened, add screenshots of the ingredients and instructions, or upload the video. ${error instanceof Error ? error.message : ''}`); }
+      return null;
     };
     try {
       const request = job.request;
@@ -194,7 +196,7 @@ export class ImportService {
         if (wantVideo) { try { await run(settings.ffmpegPath, ['-version'], signal, 10000); merge = true; } catch { signal.throwIfAborted(); } }
         stage(`Downloading the ${social.platform} video`);
         try { download = await downloadSocialVideo(run, settings, social, path.join(tempDir, 'social'), { video: wantVideo, merge }, signal); }
-        catch (error) { signal.throwIfAborted(); notes.push(socialDownloadFailure(error, social.platform)); }
+        catch (error) { signal.throwIfAborted(); downloadProblem = socialDownloadFailure(error, social.platform); }
         if (download) {
           const { info } = download;
           if (download.problem) notes.push(download.problem);
@@ -227,7 +229,17 @@ export class ImportService {
             videoFile = assetId ? this.media.file(assetId) : download.videoFile;
             videoDuration = await processVideo(videoFile, `${social.platform} video`, assetId, { duration: info.duration ?? null, transcribed: spoken.length > 0 });
           }
-        } else await importWebsite(request.url, false);
+        } else {
+          // Without the video, the post's public page usually still shows the written recipe.
+          const page = await importWebsite(request.url, false);
+          if (page && !recipes.some(recipe => recipe.ingredients.length)) pageCaption = socialCaptionFromPage(page.body, page.text);
+          const caption = pageCaption ? cleanCaption(pageCaption.caption) : '';
+          if (pageCaption && caption) {
+            creator = pageCaption.creator; tagHints = pageCaption.caption;
+            evidence.push({ id: randomUUID(), kind: 'text', label: `${social.platform} caption${creator ? ' · ' + creator : ''} (from the public post)`, text: caption, assetId: null });
+            persistEvidence();
+          } else { pageCaption = null; if (downloadProblem) notes.push(downloadProblem); }
+        }
       } else if (request.url.trim()) await importWebsite(request.url, true);
       for (const id of request.assetIds) {
         signal.throwIfAborted();
@@ -270,6 +282,16 @@ export class ImportService {
         }
       } else if (request.assetIds.length || request.text.trim()) notes.push('Website fields were preserved. Review the additional evidence for corrections.');
       const platform = social?.platform ?? (/(?:instagram\.com)/i.test(request.url) ? 'Instagram' : /(?:tiktok\.com)/i.test(request.url) ? 'TikTok' : request.url ? 'Website' : request.assetIds.length ? 'Upload' : 'Text');
+      if (pageCaption) {
+        const missing = downloadProblem.startsWith('yt-dlp is not installed');
+        const next = missing ? 'install yt-dlp (Settings → Recipe videos from links)' : '';
+        if (recipes.some(recipe => recipe.ingredients.length)) notes.push(missing
+          ? `This recipe was read from the post's caption. To also read what is said and shown in the video, ${next}.`
+          : `This recipe was read from the post's caption; the video itself was not read. ${downloadProblem}`);
+        else notes.push(missing
+          ? `The post's caption has no ingredient list, and the video itself was not read. To read what is said and shown in the video, ${next}, or paste the recipe text.`
+          : `The post's caption has no ingredient list, and the video itself was not read. ${downloadProblem}`);
+      }
       if (linkedPage) notes.push(`Ingredients and steps came from the recipe page linked in the caption: ${linkedPage}`);
       for (const recipe of recipes) {
         if (social) {
@@ -277,6 +299,7 @@ export class ImportService {
           recipe.sourceUrl = request.url.trim();
           recipe.creator ||= creator;
           if (!linkedPage && download) recipe.title = socialRecipeTitle(social.platform, download.info.title, recipe.title, creator);
+          else if (pageCaption) recipe.title = captionDishName(pageCaption.caption) || socialRecipeTitle(social.platform, '', recipe.title, creator);
         }
         recipe.sourceUrl ||= request.url; recipe.platform = platform; recipe.evidence = evidence;
         recipe.coverId ??= request.assetIds.find(id => this.store.asset(id, request.profileId).mime.startsWith('image/')) ?? null;
@@ -325,6 +348,16 @@ export class ImportService {
           }
         }
         if (!selected) draft.warnings.push('The website photo could not be saved. ' + [...new Set(failures.length ? failures : ['The image server timed out.'])].join(' ') + ' Retry the import or choose a cover photo in Edit recipe.');
+      }
+      if (draft && pageCaption?.image && !draft.coverId) {
+        stage('Saving the post photo');
+        try {
+          const photoSignal = AbortSignal.any([signal, AbortSignal.timeout(12000)]);
+          const downloaded = await fetchPublicImage(pageCaption.image, photoSignal);
+          const asset = await this.media.addCoverPhoto(downloaded.bytes, `${draft.title.slice(0, 250)} - post photo.png`, request.profileId, photoSignal);
+          draft.coverId = asset.id;
+          draft.evidence.push({ id: randomUUID(), kind: 'image', label: `Cover from the ${social!.platform} post`, text: '', assetId: asset.id });
+        } catch { signal.throwIfAborted(); /* The cover is optional; choose one in Edit recipe. */ }
       }
       if (draft && download && !draft.coverId) {
         stage('Saving the video cover');

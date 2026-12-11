@@ -1,4 +1,4 @@
-Nibble Recipe Companion (Production 1.2.0; Chrome / Edge)
+Nibble Recipe Companion (Production 1.2.1; Chrome / Edge)
 
 1. Extract this folder if it came in a ZIP.
 2. Open chrome://extensions or edge://extensions in your browser.
