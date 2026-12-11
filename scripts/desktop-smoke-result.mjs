@@ -9,7 +9,7 @@ export function renderedApplication(output) {
       const titleMatches = ['Nibble', 'Nibble — Your recipe collection'].includes(result.title);
       const text = typeof result.text === 'string' ? result.text : '';
       const onboarding = text.includes('What should we call your kitchen?') && text.includes('Make yourself at home');
-      const home = text.includes('Welcome to your kitchen') && text.includes('Import Recipe');
+      const home = text.includes('Welcome to your kitchen') && text.includes('Add Recipe');
       verified = titleMatches && (onboarding || home);
     } catch { verified = false; }
   }

@@ -28,8 +28,8 @@ describe('portable browser cover files', () => {
   it('keeps staging separate with temporary tab permissions and no persistent website access', () => {
     const staged = JSON.parse(readFileSync('src/browser-companion/manifest.json', 'utf8'));
     const production = JSON.parse(readFileSync('browser-companion/manifest.json', 'utf8'));
-    expect(staged.name).toContain('Staging'); expect(staged.version).toBe('1.1.0');
-    expect(production.version).toBe('1.1.0');
+    expect(staged.name).toContain('Staging'); expect(staged.version).toBe('1.2.0');
+    expect(production.version).toBe('1.2.0');
     expect(staged.permissions).toEqual(['activeTab', 'scripting']);
     expect(staged.host_permissions).toBeUndefined(); expect(staged.background).toBeUndefined();
     expect(staged.content_security_policy.extension_pages).toContain("connect-src 'none'");

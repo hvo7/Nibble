@@ -2,10 +2,10 @@
 
 ## Import a website that rejects a direct download
 
-1. In Nibble, open **Import Recipe → Set up browser companion → Get browser companion**. The desktop button opens the bundled companion folder. The browser preview downloads a ZIP to extract.
+1. In Nibble, open **Add Recipe → Set up browser companion → Get browser companion**. The desktop button opens the bundled companion folder. The browser preview downloads a ZIP to extract.
 2. In Chrome, open `chrome://extensions`; in Edge, open `edge://extensions`. Enable Developer mode, choose **Load unpacked**, and select the folder containing `manifest.json`. Keep that folder after installation.
 3. Open the recipe website normally. Click the Nibble companion, then **Read this recipe**. Review the capture and selected food photo, then select **Save recipe file**.
-4. In Nibble, choose **Import Recipe → Choose saved recipe**, select the `.nibble-recipe.json` file, and select **Create recipe draft**.
+4. In Nibble, choose **Add Recipe → Choose saved recipe**, select the `.nibble-recipe.json` file, and select **Create recipe draft**.
 5. Review ingredient quantities, directions, recipe yield, and any published nutrition. Confirm the source review before marking a card ready.
 
 This uses the page already loaded in your browser. Nibble does not request that website again when importing the saved file. It needs no paid service, API key, cloud account, or local bridge server. It cannot capture content your browser cannot access. Screenshots and pasted text remain available for image-only recipes, videos, unsupported layouts, or access challenges.

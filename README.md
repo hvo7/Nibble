@@ -1,4 +1,4 @@
-# Nibble 1.1.0
+# Nibble 1.2.0
 
 **Save the inspiration. Cook the recipe.**
 
@@ -6,8 +6,8 @@ Nibble is a Windows desktop cookbook that runs entirely on your PC. It turns rec
 
 ## What you can do
 
-- **Import** a recipe website, a page saved with the browser companion, pasted text, screenshots (offline OCR), or a TikTok, Instagram Reel or YouTube Short link. Every import becomes a draft you review before saving.
-- **Organize** with favorites, collections, tags, search, filters and separate profiles. Unfinished imports wait in **Drafts**.
+- **Add a recipe** by writing it yourself, or import a recipe website, a page saved with the browser companion, pasted text, screenshots (offline OCR), or a TikTok, Instagram Reel or YouTube Short link. Every import becomes a draft you review before saving.
+- **Organize** with favorites, collections, tags, search, filters and separate profiles. Imports are tagged automatically (cuisine, course, main ingredient, diet and more), and you can add several recipes to a collection at once. Unfinished imports wait in **Drafts**.
 - **Cook** with ingredient checklists, timers and scaling. Print, export JSON, and back up or restore everything.
 - **Cover photos** are picked from the website automatically. Change them, remove them, or paste your own with Ctrl+V.
 - **Pantry:** track groceries by purchase, scan receipts, get storage reminders, build a shopping list from a recipe, and deduct what you cooked.
@@ -54,7 +54,7 @@ Recipes, photos and pantry data are stored locally. Website imports contact only
 
 ## More
 
-[Changelog](CHANGELOG.md) · [Setup](docs/SETUP.md) · [Pantry](docs/PANTRY.md) · [Browser imports](docs/BROWSER_IMPORT.md) · [Website imports](docs/WEBSITE_IMPORT.md) · [Cover photos](docs/RECIPE_COVER_PHOTOS.md) · [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Architecture](docs/ARCHITECTURE.md) · [Packaging](docs/PACKAGING.md) · [Licenses](docs/LICENSES.md)
+[Changelog](CHANGELOG.md) · [Setup](docs/SETUP.md) · [Pantry](docs/PANTRY.md) · [Collections and tags](docs/COLLECTIONS_AND_TAGS.md) · [Browser imports](docs/BROWSER_IMPORT.md) · [Website imports](docs/WEBSITE_IMPORT.md) · [Cover photos](docs/RECIPE_COVER_PHOTOS.md) · [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Architecture](docs/ARCHITECTURE.md) · [Packaging](docs/PACKAGING.md) · [Licenses](docs/LICENSES.md)
 
 ## License
 

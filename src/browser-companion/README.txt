@@ -1,4 +1,4 @@
-Nibble Recipe Companion (Staging 1.1.0; Chrome / Edge)
+Nibble Recipe Companion (Staging 1.2.0; Chrome / Edge)
 
 1. Extract this folder if it came in a ZIP.
 2. Open chrome://extensions or edge://extensions in your browser.
@@ -11,7 +11,7 @@ Nibble Recipe Companion (Staging 1.1.0; Chrome / Edge)
    The photo is embedded in the JSON; importing it in Nibble stays offline.
    If the photo cannot be read, copy the food image and paste it in Nibble:
    Change cover photo > Ctrl+V > Use this photo > Save recipe.
-6. In Nibble: Import Recipe > Import from browser > Choose saved recipe.
+6. In Nibble: Add Recipe > Import from browser > Choose saved recipe.
    Choose the .nibble-recipe.json file, then Create recipe draft.
 7. Review every ingredient, quantity, instruction, and serving field.
 

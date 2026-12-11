@@ -5,7 +5,7 @@ import { BrowserImport } from './BrowserImport';
 import type { BrowserCapture } from '../shared/browser-capture';
 import { socialVideoLink } from '../shared/social-video';
 
-export function ImportDialog({ profileId, settings, initialFiles = [], onClose, onStarted, onError }: { profileId: string; settings: Settings; initialFiles?: File[]; onClose: () => void; onStarted: (id: string) => void; onError: (error: unknown) => void }) {
+export function ImportDialog({ profileId, settings, initialFiles = [], collection, onClose, onStarted, onWrite, onError }: { profileId: string; settings: Settings; initialFiles?: File[]; collection?: { id: string; name: string }; onClose: () => void; onStarted: (id: string) => void; onWrite?: () => void; onError: (error: unknown) => void }) {
   const [url, setUrl] = useState(''); const [text, setText] = useState('');
   const [assets, setAssets] = useState<Asset[]>([]); const [busy, setBusy] = useState(false);
   const [useAI, setUseAI] = useState(settings.useAI); const [editing, setEditing] = useState<Asset | null>(null);
@@ -52,12 +52,13 @@ export function ImportDialog({ profileId, settings, initialFiles = [], onClose, 
   const submit = async () => {
     if (submitLock.current || prepareLock.current || readingCapture || editing || (!browserCapture && !url.trim() && !text.trim() && !assets.length)) return;
     submitLock.current = true; setBusy(true);
-    try { const id = await window.nibble.startImport({ profileId, url: browserCapture?.url ?? url, text, assetIds: assets.map(a => a.id), useAI, readImages, ...(browserCapture ? { browserCapture } : {}) }); onStarted(id); }
+    try { const id = await window.nibble.startImport({ profileId, url: browserCapture?.url ?? url, text, assetIds: assets.map(a => a.id), useAI, readImages, ...(browserCapture ? { browserCapture } : {}), ...(collection ? { collectionIds: [collection.id] } : {}) }); onStarted(id); }
     catch (error) { onError(error); } finally { submitLock.current = false; setBusy(false); }
   };
-  return <Modal title="A new recipe starts here" onClose={() => { if (!submitLock.current && !prepareLock.current && !readingCapture) onClose(); }} wide>
+  return <Modal title={collection ? `Add a recipe to ${collection.name}` : onWrite ? 'Add a recipe' : 'Add screenshots or text'} onClose={() => { if (!submitLock.current && !prepareLock.current && !readingCapture) onClose(); }} wide>
     <fieldset className="editor-fields" disabled={blocked}>
-    <p className="muted">A link, a few screenshots, a caption. Bring them together in one recipe.</p>
+    {onWrite && <div className="write-choice"><div><strong>Write it yourself</strong><p className="muted">Start from a blank recipe and type it in.</p></div><button type="button" className="secondary" onClick={onWrite}><Icon name="text" size={17}/>Write a new recipe</button></div>}
+    <p className="muted">{onWrite ? 'Or import one: a' : 'A'} link, a few screenshots, a caption. Bring them together in one recipe.{collection ? ` It joins ${collection.name} when you save it.` : ''}</p>
     <BrowserImport capture={browserCapture} onChange={setBrowserCapture} onError={onError} busy={busy || preparing} onReadingChange={setReadingCapture}/>
     <div className="import-options">
       <section><div className="section-label"><Icon name="link"/>Paste a link</div><Field label="Recipe or social link"><input disabled={!!browserCapture} autoFocus type="url" placeholder="Paste a TikTok, Instagram Reel, YouTube Short, or recipe link..." value={browserCapture?.url ?? url} onChange={e => setUrl(e.target.value)}/></Field><small>{browserCapture ? 'The saved page supplies the source link. It will be parsed without a new website request.' : social ? `${social.platform} video: Nibble downloads it with yt-dlp, then reads the caption, what is said, and on-screen text. Usually a minute or two.` : 'If a site rejects the link, use Import from browser above, or add text and screenshots.'}</small>{!browserCapture && url.trim() && <button type="button" className="text-button small-copy" onClick={() => window.nibble.openLink(url.trim()).catch(onError)}>Open website in browser</button>}</section>
