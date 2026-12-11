@@ -1,10 +1,9 @@
 import { mkdir, readFile, writeFile, rename, copyFile, access } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { root, isMain } from './paths.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const ocrDirectory = path.join(root, '.nibble-staging', 'ocr-assets');
 export const ocrNumberDirectory = path.join(ocrDirectory, 'numbers');
 // This is Tesseract.js's existing free English language data, not a remote OCR service.
@@ -65,7 +64,7 @@ export async function copyPreviewOcr(output) {
   }
   catch { return false; }
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   try { await prepareOcr({ download: true }); console.log('English screenshot OCR is ready.'); }
   catch (error) { console.error(`Could not prepare OCR: ${error.cause?.code ?? error.message}. Check internet access and run npm run setup:ocr again.`); process.exitCode = 1; }
 }

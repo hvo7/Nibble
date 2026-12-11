@@ -1,9 +1,8 @@
 import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { crc32 } from 'node:zlib';
+import { root } from './paths.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const companionFiles = ['manifest.json', 'capture.js', 'photo-capture.js', 'popup.html', 'popup.css', 'popup.js', 'privacy.html', 'README.txt'];
 export async function copyBrowserCompanion(target, { staging = false } = {}) {
   await mkdir(target, { recursive: true });

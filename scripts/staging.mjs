@@ -1,15 +1,14 @@
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile, copyFile, appendFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import electron from 'electron';
 import { prepareOcr } from './prepare-ocr.mjs';
 import { stagingLaunch } from './staging-launch.mjs';
 import { copyBrowserCompanion } from './prepare-browser-companion.mjs';
+import { root } from './paths.mjs';
 
 // Staging never overwrites dist/, dist-electron/, release/, or the normal user-data folder.
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const output = path.join(root, '.nibble-staging', 'app');
 const data = path.join(root, '.nibble-staging', 'data');
 const launchLog = path.join(root, '.nibble-staging', 'staging-launch.log');

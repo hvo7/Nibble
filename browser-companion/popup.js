@@ -4384,7 +4384,10 @@ var settingsSchema = external_exports.object({
   ffmpegPath: external_exports.string().max(1e3),
   whisperModel: external_exports.enum(["tiny", "base", "small"]),
   keepMedia: external_exports.boolean(),
-  setupDone: external_exports.boolean()
+  setupDone: external_exports.boolean(),
+  // Optional yt-dlp for TikTok, Instagram and YouTube links. Older saved settings get these defaults.
+  ytDlpPath: external_exports.string().max(1e3).default("yt-dlp"),
+  socialCookies: external_exports.enum(["", "firefox", "edge", "chrome", "brave", "chromium", "opera", "vivaldi"]).default("")
 });
 function blankRecipe(profileId) {
   const now = (/* @__PURE__ */ new Date()).toISOString();

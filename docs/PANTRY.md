@@ -1,10 +1,10 @@
-# Pantry, receipts and cooking — staging
+# Pantry, receipts and cooking
 
-Implemented October 26, 2026. Application version remains 1.0.1. This is a staging feature; production has not been promoted.
+Added in 1.1.0.
 
 ## Try it
 
-Run `Start-Nibble-Staging.cmd` or `npm run staging`. Choose **Pantry** in the sidebar. Each kitchen profile has its own stock, receipts, shopping list and cooking history.
+Choose **Pantry** in the sidebar. Each kitchen profile has its own stock, receipts, shopping list and cooking history.
 
 - **Add ingredient** records a separate purchase batch with ingredient, quantity/unit, store, purchase date, storage location, opened/prepared/frozen dates, package date, personal check reminder and notes. Unknown quantities remain unknown. Used-up and discarded batches remain available in their history views and can be edited or restored.
 - **Scan receipt** accepts JPG, PNG or WebP up to 12 MB. Drag a photo into Pantry or paste it with Ctrl+V. **Take receipt photo** starts a camera only after **Start camera**; review or retake the image before using it. Audio is never requested. A phone photo uploaded as JPG works without a computer camera.
@@ -29,25 +29,10 @@ Sources were checked October 26, 2026. This is a curated subset, not the complet
 
 ## Data and privacy
 
-SQLite adds a profile-owned pantry table on the next staging start. The migration and backup restoration are transactional. Older recipe-only backups still restore as additional profiles. Pantry backups include batches, receipt photos/text and relationships, shopping and cooking history. The original upload-removal action preserves linked receipt evidence. No production data is read, copied or migrated by staging.
+SQLite adds a profile-owned pantry table on first start. The migration and backup restoration are transactional. Older recipe-only backups still restore as additional profiles. Pantry backups include batches, receipt photos/text and relationships, shopping and cooking history. The original upload-removal action preserves linked receipt evidence.
 
 Receipt photos are normalized locally for OCR, with image format, byte-size and pixel limits. The retained image and detected text stay linked to the receipt. Only the trusted main app frame can request a short-lived, video-only camera session. It stops on capture, cancellation or unmount; late permission grants are stopped too. Other permissions remain denied. No external OCR service, API key, paid service, telemetry or new platform is introduced.
 
-## Verification
+## Checks
 
-Run:
-
-```powershell
-npm run verify:staging
-npm run test:pantry:ocr
-npm run test:desktop
-node scripts/review-preview.mjs --build-only
-```
-
-The automated suite covers actual SQLite migrations/restart, ownership, stale writes, atomic receipt confirmation, duplicate detection, source retention, interrupted jobs, failure/retry/cancel, backup remapping, storage/date arithmetic, safe name and unit matching, optional/scaled ingredients, shopping and cooking completion. Camera tests use substituted media streams; receipt service tests substitute only the OCR worker. React/SQLite workflow tests exercise the actual components and stores.
-
-Real-pixel OCR uses an authored grocery receipt rendered to JPEG, not a user's real-world receipt. It checks the store, date, quantities and non-food classification. OCR accuracy for arbitrary crumpled receipts, unusual abbreviations, handwriting, other languages and other stores is not guaranteed; review remains required.
-
-Live verification limits: the conversation browser timed out connecting to `http://127.0.0.1:4175/`. The native staging smoke process exited `2147483651` before a renderer report. Camera hardware, native clipboard interactions and visual acceptance at narrow widths are therefore not certified. A compiled preview or fixture pass is not a live desktop pass.
-
-Final result: **312 automated checks passed** (230 unit/integration, 19 launch/parity/security, 8 source-representation, 46 React/SQLite workflow and 9 single-import checks), plus **one real-pixel receipt OCR check**. TypeScript, desktop staging build and browser-preview build passed. All 47 staged application sources match the current source files. All 814 production build/package/companion files retain their original hashes, with no additions or removals. App and companion version numbers were not changed.
+`npm test` and `npm run test:pantry:ocr` cover migrations, ownership, receipts, storage dates, matching, shopping and cooking. Receipt OCR is checked on an authored receipt; real-world receipts still need review.

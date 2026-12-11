@@ -73,12 +73,16 @@ export class ImportService {
     const languageRoot = () => app.isPackaged ? path.join(process.resourcesPath, 'ocr')
       : process.env.NIBBLE_CHANNEL === 'staging' ? path.resolve(app.getAppPath(), '..', 'ocr-assets')
       : path.join(app.getAppPath(), 'dist-electron', 'ocr');
+    /** Load a bundled English model once; a worker that finishes loading after cancellation is terminated. */
+    const loadWorker = async (cacheName: string, engine: 0 | 1, languagePath: string, readingSignal: AbortSignal) => {
+      const cache = path.join(this.store.directory, 'ocr-cache', cacheName); mkdirSync(cache, { recursive: true });
+      const loading = createWorker('eng', engine, localOcrOptions(languagePath, cache));
+      void loading.then(created => { if (readingSignal.aborted) return created.terminate(); }).catch(() => {});
+      return withAbort(loading, readingSignal);
+    };
     const textWorker = async (readingSignal: AbortSignal) => {
       if (!ocr) {
-        const cache = path.join(this.store.directory, 'ocr-cache', 'eng-1.0.0-text'); mkdirSync(cache, { recursive: true });
-        const loading = createWorker('eng', 1, localOcrOptions(languageRoot(), cache));
-        void loading.then(created => { if (readingSignal.aborted) return created.terminate(); }).catch(() => {});
-        ocr = await withAbort(loading, readingSignal);
+        ocr = await loadWorker('eng-1.0.0-text', 1, languageRoot(), readingSignal);
         signal.throwIfAborted();
       }
       return ocr;
@@ -91,12 +95,7 @@ export class ImportService {
       const scale = ocrScale(size.width, size.height), enlarged = image.resize({ width: Math.round(size.width * scale), height: Math.round(size.height * scale), quality: 'best' });
       const dimensions = enlarged.getSize();
       const readRegion: ReadOcrRegion = async (box, kind) => {
-        if (!numbers) {
-          const cache = path.join(this.store.directory, 'ocr-cache', 'eng-1.0.0-numbers'); mkdirSync(cache, { recursive: true });
-          const loading = createWorker('eng', 0, localOcrOptions(path.join(languageRoot(), 'numbers'), cache));
-          void loading.then(created => { if (readingSignal.aborted) return created.terminate(); }).catch(() => {});
-          numbers = await withAbort(loading, readingSignal);
-        }
+        numbers ??= await loadWorker('eng-1.0.0-numbers', 0, path.join(languageRoot(), 'numbers'), readingSignal);
         const crop = enlarged.crop(ocrCrop(box, dimensions.width, dimensions.height));
         return readFocusedRegion(numbers, height => crop.resize({ height, quality: 'best' }).toPNG(), kind, readingSignal);
       };

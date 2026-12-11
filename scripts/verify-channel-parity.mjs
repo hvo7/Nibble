@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './paths.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const canonical = text => text.replaceAll('\r\n', '\n');
@@ -46,6 +46,6 @@ export function verifyChannelParity(root = process.cwd()) {
   assert.equal(JSON.parse(fs.readFileSync(path.join(staging,'package.json'),'utf8')).version, version, 'Staging version differs');
   return { version, applicationSources: prod.records.length, desktopBundles: 2, stylesheets: prod.css.length, companionRuntimeFiles: companionFiles.length, rendererDifference: 'staging banner only; application sources match' };
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   console.log('CHANNEL PARITY PASS: ' + JSON.stringify(verifyChannelParity()));
 }

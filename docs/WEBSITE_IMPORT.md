@@ -1,7 +1,5 @@
 # Website recipe imports
 
-This implementation is a staging candidate. It has not replaced the existing desktop build.
-
 ## Extraction contract
 
 `electron/website.ts` converts bounded HTML into separate recipe drafts and preserved source evidence. It does not execute scripts, retrieve remote JSON-LD contexts, log in, solve access challenges, or infer a recipe from an access-denied page.
