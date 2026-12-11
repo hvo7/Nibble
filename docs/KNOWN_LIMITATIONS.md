@@ -12,6 +12,4 @@
 - **Backups:** JSON/base64 backups are intended for modest libraries; restore rejects files above 400 MB. Large streaming archives and crash-resume during file copying are future improvements. Exported single-recipe JSON is portable but is not a full backup with embedded images.
 - **Performance:** synchronous SQLite writes and JSON backup creation run in the main process. They are appropriate for an initial personal library, but very large libraries need streaming backup and repository workers.
 - **Platform:** Windows-first. macOS installer configuration, mobile clients, cloud synchronization, automatic updates, global share-sheet integration, and secure online accounts are not part of this MVP.
-- **Setup:** tool status and opt-in controls live in Settings. Large local-model installations are documented/manual rather than silently installed. Runtime OCR/transcription/model/USDA verification depends on connectivity and user setup; see TEST_RESULTS.md for what was actually tested.
-
-User preference questions were presented before implementation. With no selections returned, the build uses the prompt's warm visual grid, local processing, SQLite, optional USDA, and modest CPU-oriented defaults. No paid plan, hosted project, credential, or large AI model was activated.
+- **Setup:** tool status and opt-in controls live in Settings. Large local-model installations are documented/manual rather than silently installed. Runtime OCR/transcription/model/USDA verification depends on connectivity and user setup.

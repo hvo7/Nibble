@@ -25,7 +25,3 @@ desktop-check.txt
 package-check.txt
 Thumbs.db
 .DS_Store
-# Historical visual drafts are local design references, not application source
-previews/
-nibble-import-sections.html
-preview-nibble-website-import.html

@@ -3,7 +3,7 @@ import { recognizeRecipeImage, withAbort, ocrScale, ocrCrop, readFocusedRegion, 
 declare const __NIBBLE_OCR_READY__: boolean;
 
 export async function createPreviewReader(progress: (message: string) => void, signal: AbortSignal) {
-  if (typeof __NIBBLE_OCR_READY__ !== 'undefined' && !__NIBBLE_OCR_READY__) throw new Error('The English OCR model is not prepared yet. Restart Start-Nibble-Preview.cmd with internet access; it downloads the free language data once.');
+  if (typeof __NIBBLE_OCR_READY__ !== 'undefined' && !__NIBBLE_OCR_READY__) throw new Error('The English OCR model is not prepared yet. Restart npm run preview:staging with internet access; it downloads the free language data once.');
   let worker: Worker | undefined;
   let numbers: Worker | undefined;
   const cancel = () => { void worker?.terminate().catch(() => {}); void numbers?.terminate().catch(() => {}); };

@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, existsSync, writeFileSync, appendFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import electron from 'electron';
+import { root, isMain } from './paths.mjs';
 
 export function productionLaunch(root, inherited = process.env) {
   const env = { ...inherited };
@@ -10,8 +10,7 @@ export function productionLaunch(root, inherited = process.env) {
   return { args: [root, '--enable-logging=file', '--log-file=' + path.join(root, '.nibble-runtime', 'electron-startup.log')], options: { cwd: root, env, stdio: 'inherit', windowsHide: true } };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+if (isMain(import.meta.url)) {
   for (const file of ['dist/index.html', 'dist-electron/main.cjs', 'dist-electron/preload.cjs', 'dist-electron/ocr/eng.traineddata.gz', 'dist-electron/ocr/numbers/eng.traineddata.gz']) {
     if (!existsSync(path.join(root, file))) throw new Error('Production build is incomplete. Run npm run build first. Missing: ' + file);
   }

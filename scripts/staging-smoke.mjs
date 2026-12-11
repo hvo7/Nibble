@@ -1,11 +1,10 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import electron from 'electron';
 import { renderedApplication, desktopSmokePassed } from './desktop-smoke-result.mjs';
+import { root } from './paths.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const production = process.argv.includes('--production');
 const base = path.join(root, '.nibble-test'); mkdirSync(base, { recursive: true });
 const scratch = mkdtempSync(path.join(base, production ? 'production-smoke-' : 'staging-smoke-'));

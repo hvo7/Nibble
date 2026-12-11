@@ -1,6 +1,6 @@
 # Windows builds
 
-Browser companion files are copied to `resources/browser-companion` by the production packaging configuration and to `.nibble-staging/app/browser-companion` for staging. Keep this folder intact for Chrome/Edge's **Load unpacked** workflow. See `BROWSER_IMPORT.md` for companion setup and `RELEASE_1.0.1.md` for current release verification.
+Browser companion files are copied to `resources/browser-companion` by the production packaging configuration and to `.nibble-staging/app/browser-companion` for staging. Keep this folder intact for Chrome/Edge's **Load unpacked** workflow. See `BROWSER_IMPORT.md` for companion setup.
 
 ## Build and run locally
 
@@ -24,7 +24,7 @@ Build the Windows x64 NSIS installer:
 npm run package:win
 ```
 
-The 1.0.1 output appears under `release/1.0.1/`; earlier release outputs are preserved. The installer supports a user-selected installation directory and does not delete app data on uninstall. It is unsigned by default. Packaging reuses the installed Electron distribution and puts temporary files and installer tooling in `.nibble-test/`. The first installer build may need internet access.
+Output appears under `release/<version>/`. The installer supports a user-selected installation directory and does not delete app data on uninstall. It is unsigned by default. Packaging reuses the installed Electron distribution and puts temporary files and installer tooling in `.nibble-test/`. The first installer build may need internet access.
 
 ## Assets and optional processors
 
