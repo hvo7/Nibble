@@ -5,11 +5,11 @@ import path from 'node:path';
 import sharp from 'sharp';
 vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => process.cwd() }, nativeImage: {} }));
 vi.mock('../electron/network', () => ({ fetchPublic: vi.fn(), fetchPublicImage: vi.fn() }));
-import { fetchPublic } from '../electron/network';
+import { fetchPublic, fetchPublicImage } from '../electron/network';
 import { Store } from '../electron/database';
 import { MediaStore } from '../electron/media';
 import { ImportService } from '../electron/processing';
-import type { ToolRunner } from '../electron/social-video';
+import { socialCaptionFromPage, type ToolRunner } from '../electron/social-video';
 import { defaultSettings, uid, type Settings } from '../src/shared/model';
 import { jsonLd, sourceRecipe } from './fixtures/website';
 
@@ -112,6 +112,38 @@ describe('TikTok, Instagram Reel and YouTube Short links', () => {
     expect(store.snapshot().recipes).toHaveLength(0);
   });
 
+  it('reads an Instagram post caption from its public page when yt-dlp is not installed', async () => {
+    const caption = 'Day 2 of 24 recipes you’ll actually make ’til Christmas : crispy, golden shrimp & corn fritters with barely any ingredients 🍤🌽';
+    const body = ['Ingredients', '- 1 can of sweet corn (with the juice)', '- Rice flour (enough to bind into a thick batter)', '- Diced cooked shrimp', '- Oil for frying', '- Chili powder & dried parsley to finish', 'Instructions', '1. Add the whole can of corn along with its juice into a bowl.', '2. Stir in rice flour and diced shrimp until everything is evenly coated and holds together.', '3. Spoon into a hot oiled pan and fry until golden and crisp on both sides.', '4. Sprinkle with chili and parsley before serving warm ✨', 'Save this for your holiday snack lineup and follow for Day 3!', '#shrimpfritters #easyrecipes #holidayappetizer'];
+    const html = `<html><head><meta property="og:image" content="https://scontent.cdninstagram.com/v/fritters.jpg"><meta property="og:description" content="29K likes, 96 comments - cook.alice on December 2, 2026: &quot;Day 2 of 24 recipes you’ll actually make ’til Christmas : crispy, golden shrimp…"></head><body><div>Never miss a post from cook.alice</div><div>Sign up</div><div>cook.alice</div><div>•</div><div>Follow</div><div>More options</div>`
+      + `<div><span>cook.alice</span> <span>Edited • 5d</span> <span>${caption}<br>${body.join('<br>')}</span></div>`
+      + `<div>hungry.sam 1d</div><div>Did you use 2 cups of pre cooked shrimp?</div><div>Reply</div><div>fan_22 2d</div><div>put 3 slices bacon in it</div><div>Reply</div><div>Like 29.3K</div><div>Log in to like or comment.</div><div>More posts from cook.alice</div></body></html>`;
+    vi.mocked(fetchPublic).mockResolvedValue({ url: 'https://www.instagram.com/p/Dgc8dvMihR1/', body: html, contentType: 'text/html' } as never);
+    vi.mocked(fetchPublicImage).mockResolvedValue({ url: 'https://scontent.cdninstagram.com/v/fritters.jpg', bytes: await thumbnail(), mime: 'image/jpeg' } as never);
+    settings({});
+    const job = await finished(service.start({ profileId, url: 'https://www.instagram.com/p/Dgc8dvMihR1/', text: '', assetIds: [], useAI: false, readImages: false }));
+    const draft = job.drafts[0];
+    expect(draft).toMatchObject({ platform: 'Instagram', creator: '@cook.alice', title: 'Crispy, golden shrimp & corn fritters', sourceUrl: 'https://www.instagram.com/p/Dgc8dvMihR1/' });
+    expect(draft.ingredients.map(item => item.original)).toEqual(['1 can of sweet corn (with the juice)', 'Rice flour (enough to bind into a thick batter)', 'Diced cooked shrimp', 'Oil for frying', 'Chili powder & dried parsley to finish']);
+    expect(draft.steps).toHaveLength(4);
+    // Viewer comments never become ingredients or steps.
+    expect(JSON.stringify([draft.ingredients, draft.steps])).not.toMatch(/bacon|pre cooked|Reply/);
+    expect(draft.evidence.some(item => item.kind === 'text' && item.label === 'Instagram caption · @cook.alice (from the public post)')).toBe(true);
+    expect(draft.coverId).toBeTruthy();
+    expect(draft.warnings.some(warning => warning.startsWith("This recipe was read from the post's caption."))).toBe(true);
+    expect(draft.warnings.some(warning => warning.startsWith('yt-dlp is not installed'))).toBe(false);
+    expect(store.snapshot().tags.filter(tag => draft.tagIds.includes(tag.id)).map(tag => tag.name)).toEqual(expect.arrayContaining(['Seafood']));
+  });
+  it('reads the caption of a verified creator and stops at the first comment', () => {
+    const page = ['cook.bob', 'Verified', '•', 'Follow', 'More options', 'cook.bob', 'Verified Edited • 2w THAI RED NOODLE SOUP', 'A broth built to warm you up.', '#soup', 'some.viewer 1w', 'Where is the recipe?', 'Reply', 'Like 4.5K'].join('\n');
+    expect(socialCaptionFromPage('', page)).toEqual({ caption: 'THAI RED NOODLE SOUP\nA broth built to warm you up.\n#soup', creator: '@cook.bob', image: '' });
+  });
+  it('keeps the yt-dlp explanation when the public page shows no caption', async () => {
+    vi.mocked(fetchPublic).mockResolvedValue({ url: 'https://www.instagram.com/reel/C9xYz_AbCdE/', body: '<html><body><div>Log in</div><div>Sign up</div></body></html>', contentType: 'text/html' } as never);
+    const job = await finished(service.start({ profileId, url: 'https://www.instagram.com/reel/C9xYz_AbCdE/', text: '', assetIds: [], useAI: false, readImages: false }));
+    expect(job.drafts[0].ingredients).toHaveLength(0);
+    expect(job.drafts[0].warnings.some(warning => warning.startsWith('yt-dlp is not installed'))).toBe(true);
+  });
   it('keeps pasted caption text useful when yt-dlp is not installed', async () => {
     vi.mocked(fetchPublic).mockRejectedValue(new Error('403'));
     const job = await finished(service.start({ profileId, url: 'https://www.instagram.com/reel/C9xYz_AbCdE/', text: 'Spicy peanut noodles\n200 g rice noodles\n3 tbsp peanut butter\n2 tbsp soy sauce\nToss everything together.', assetIds: [], useAI: false }));

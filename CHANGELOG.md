@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Instagram and TikTok links now read the recipe from the post's caption when yt-dlp is not installed or cannot download the video. Viewer comments are left out, and the post's picture becomes the cover.
+- Bulleted ingredient lines such as "- Diced cooked shrimp" are no longer merged into the line above.
+
 ## 1.2.0 - December 11, 2026
 
 - **Add Recipe:** the sidebar button (was Import Recipe) now offers writing a new recipe alongside every import option.

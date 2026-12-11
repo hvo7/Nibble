@@ -3,6 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import type { Settings } from '../src/shared/model';
 import type { SocialVideoLink } from '../src/shared/social-video';
+import { attr, documentFor, nodes, tag } from './website-dom';
 
 export type ToolRunner = (executable: string, args: string[], signal?: AbortSignal, timeout?: number) => Promise<string>;
 const text = (max: number) => z.string().max(max).nullish().catch(null);
@@ -94,4 +95,48 @@ export async function downloadSocialVideo(run: ToolRunner, settings: Settings, l
     : failure ? socialDownloadFailure(failure, link.platform)
     : !complete ? 'The video file itself could not be downloaded, so only the caption and captions were read.' : '';
   return { ...collected, problem };
+}
+
+export type PageCaption = { caption: string; creator: string; image: string };
+const COMMENT_HEADER = /^[A-Za-z0-9._]{1,30} (?:Verified )?\d{1,3}\s?[smhdwy]$/;
+const PAGE_END = /^(?:Like [\d.,]+[KMB]?|Log in to like or comment\.?|View all [\d.,]+ comments|More posts from .+|Add a comment…?)$/i;
+const POST_HEADER = /^([A-Za-z0-9._]{1,30}) (?:Verified )?(?:Edited • )?(?:\d{1,3}\s?[smhdwy]|[A-Z][a-z]+ \d{1,2}(?:, \d{4})?)\s+(\S.*)$/;
+/**
+ * The caption of a public Instagram or TikTok post, read from the page Nibble can
+ * already fetch. Used when yt-dlp is missing or cannot download the video, because
+ * creators usually write the recipe in the caption. Viewer comments are left out.
+ */
+export function socialCaptionFromPage(html: string, pageText: string): PageCaption | null {
+  let description = '', image = '';
+  try {
+    for (const node of nodes(documentFor(html))) {
+      if (tag(node) !== 'meta') continue;
+      const key = (attr(node, 'property') || attr(node, 'name')).toLowerCase(), content = attr(node, 'content');
+      if (!description && /^(?:og:description|description|twitter:description)$/.test(key) && content.length > description.length) description = content;
+      if (!image && key === 'og:image' && /^https:\/\//i.test(content)) image = content.slice(0, 2000);
+    }
+  } catch { /* An unreadable page still has its visible text. */ }
+  // "29K likes, 96 comments - creator on December 2, 2026: "caption"."
+  const meta = description.match(/^(?:[\d.,]+[KMB]? likes?, [\d.,]+[KMB]? comments? - )?([A-Za-z0-9._]{1,30}) on [^:]{3,40}: ["“]([\s\S]+?)["”]?\.?\s*$/);
+  let creator = meta?.[1] ?? '', fromMeta = meta?.[2]?.trim() ?? '';
+  // The visible post: "creator 5d caption…" until the first viewer comment.
+  const raw = pageText.split('\n').map(line => line.trim());
+  // A verified badge puts the name on its own line: "creator" / "Verified 2w caption…".
+  const lines: string[] = [];
+  for (const line of raw) {
+    if (/^Verified\b/.test(line) && lines.length && /^[A-Za-z0-9._]{1,30}$/.test(lines[lines.length - 1])) lines[lines.length - 1] += ' ' + line;
+    else lines.push(line);
+  }
+  let fromText = '';
+  const start = lines.findIndex(line => { const found = line.match(POST_HEADER); return Boolean(found) && (!creator || found![1] === creator); });
+  if (start !== -1) {
+    const [, name, first] = lines[start].match(POST_HEADER)!;
+    const body = [first];
+    for (const line of lines.slice(start + 1)) { if (COMMENT_HEADER.test(line) || PAGE_END.test(line)) break; body.push(line); }
+    fromText = body.join('\n').trim(); creator ||= name;
+  }
+  // Page descriptions are often cut short; prefer whichever copy is complete.
+  const truncated = /(?:…|\.\.\.)$/.test(fromMeta);
+  const caption = (fromText.length > fromMeta.length || (truncated && fromText) ? fromText : fromMeta).slice(0, 20000);
+  return caption.length >= 20 ? { caption, creator: creator ? '@' + creator : '', image } : null;
 }

@@ -71,6 +71,14 @@ export function cleanVideoTitle(title: string | null | undefined): string {
   return cleaned.length > 120 ? cleaned.slice(0, 117).replace(/\s+\S*$/, '') + '…' : cleaned;
 }
 
+/** The dish named in a caption's opening line, such as "Day 2 of 24: crispy shrimp fritters" → "Crispy shrimp fritters". */
+export function captionDishName(caption: string): string {
+  const first = cleanCaption(caption).split('\n')[0] ?? '';
+  const afterColon = first.includes(':') ? first.slice(first.lastIndexOf(':') + 1).trim() : '';
+  const name = cleanVideoTitle(afterColon.split(/\s+/).length >= 2 ? afterColon : first).replace(/\s+with (?:barely|only|just) .*$/i, '').replace(/[\s,.:;!-]+$/, '');
+  return name && name.length <= 90 ? name[0].toLocaleUpperCase('en') + name.slice(1) : '';
+}
+
 /**
  * YouTube titles usually name the dish. TikTok and Instagram titles repeat or
  * replace the caption, so the caption's own first line is preferred there.
